@@ -9,8 +9,6 @@ import {
   ChevronRight,
   Download,
   FileText,
-  Globe2,
-  LoaderCircle,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -26,7 +24,6 @@ import {
   localSource,
   mergeResearch,
   parseResearch,
-  publicKeywords,
   reportKeywords,
   researchCsv,
   searchIntent,
@@ -37,11 +34,6 @@ import './Research.css'
 
 const directory = [
   [
-    'planner',
-    'https://business.google.com/en-all/ad-tools/keyword-planner/',
-    'Lượt tìm và giá thầu quảng cáo. Cạnh tranh quảng cáo không phải KD SEO.',
-  ],
-  [
     'trends',
     'https://trends.google.com.vn/trends/',
     'Mức quan tâm tương đối 0–100 và truy vấn liên quan, không phải lượt tìm.',
@@ -49,26 +41,8 @@ const directory = [
   [
     'gsc',
     'https://search.google.com/search-console/about',
-    'Truy vấn, lượt nhấp, hiển thị, CTR và vị trí trên trang bạn có quyền xem.',
+    'Trong mục Hiệu suất, lọc theo Hoa Kỳ rồi xuất bảng Truy vấn để xem lượt nhấp, hiển thị, CTR và vị trí trung bình.',
   ],
-  [
-    'vn',
-    'https://keywordplanner.vn/',
-    'Khám phá ý tưởng từ khóa. Kiểm tra thị trường và tiền tệ trước khi nhập.',
-  ],
-  [
-    'semrush',
-    'https://vi.semrush.com/analytics/keywordmagic/',
-    'Keyword Magic Tool · Nhóm từ, ý định, lượt tìm, CPC và KD.',
-  ],
-  [
-    'ahrefs',
-    'https://ahrefs.com/keywords-explorer',
-    'Keywords Explorer · Độ khó SEO, lượt tìm và chủ đề liên quan.',
-  ],
-  ['moz', 'https://moz.com/explorer', 'Keyword Explorer · Ý tưởng, độ khó và ước tính nhu cầu tìm kiếm.'],
-  ['kwfinder', 'https://mangools.com/kwfinder', 'Từ khóa dài, lượt tìm theo địa điểm và độ khó SEO.'],
-  ['keywordtool', 'https://keywordtool.io/', 'Gợi ý tự động và câu hỏi. Các chỉ số chi tiết tùy gói.'],
 ]
 const filtersOff = { query: '', type: '', intent: '', source: '', volume: '', kd: '', cpc: '' }
 const pageSize = 25
@@ -116,8 +90,8 @@ function ResourceLinks() {
   return (
     <div className="rs-directory">
       <p>
-        Liên kết mở trang chính thức, không đính kèm từ khóa. Một số công cụ cần đăng nhập hoặc trả phí. Tải
-        CSV/TSV tại nguồn rồi nhập vào RankLens.
+        Liên kết mở trang chính thức, không đính kèm từ khóa. Xuất CSV từ nguồn bạn có quyền truy cập rồi
+        chọn “Nhập CSV/TSV” để đối chiếu ngay trong trình duyệt.
       </p>
       {directory.map(([id, url, description]) => (
         <a key={id} href={url} rel="noreferrer noopener" target="_blank">
@@ -211,127 +185,19 @@ function ImportForm({ add }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
-          placeholder={'Keyword,Volume,KD,CPC (USD),Intent\nhoặc dán bảng có tiêu đề từ trang tính'}
+          placeholder={'Top queries,Clicks,Impressions,CTR,Position\nhoặc dán bảng có tiêu đề từ trang tính'}
         />
       </label>
       <small>
-        Hỗ trợ Keyword, Query, Từ khóa, chuỗi thời gian và truy vấn liên quan Google Trends. Khi trùng từ khóa,
-        mỗi chỉ số mới có giá trị sẽ thay chỉ số cũ. Giới hạn 20.000 từ khóa.
+        Hỗ trợ bảng truy vấn Google Search Console, chuỗi thời gian và truy vấn liên quan Google Trends
+        hoặc bảng Keyword có cột Volume, KD, CPC (USD) tùy chọn. Khi trùng từ khóa, mỗi chỉ số mới có giá trị
+        sẽ thay chỉ số cũ. Giới hạn 20.000 từ khóa.
       </small>
       {error && <p role="alert">{error}</p>}
       <button className="btn primary" disabled={busy || (!text.trim() && !files.length)}>
         <Upload size={16} /> {busy ? 'Đang đọc…' : 'Nhập vào bảng'}
       </button>
     </form>
-  )
-}
-
-// Keep paid input isolated. No path from imports, reports, examples or local seeds
-// to the network. Closing the dialog also discards the draft and confirmation.
-function PaidForm({ add }) {
-  const [draft, setDraft] = useState('')
-  const [keywords, setKeywords] = useState(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const pending = useRef(null)
-  useEffect(() => () => pending.current?.abort(), [])
-  function preview() {
-    try {
-      setError('')
-      const lines = draft
-        .split(/[,;\r\n]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-      setKeywords(publicKeywords(lines))
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-  async function send() {
-    if (!keywords || pending.current) return
-    setBusy(true)
-    setError('')
-    const controller = new AbortController()
-    pending.current = controller
-    try {
-      const response = await fetch('/api/keyword-research', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keywords, confirm: true }),
-        signal: controller.signal,
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
-      })
-      const result = await response.json()
-      if (!response.ok || result.error || !Array.isArray(result.rows)) {
-        setError(result.error || 'Không thể tra cứu. Kiểm tra cấu hình máy chủ.')
-      } else if (!result.rows.length) {
-        setError('DataForSEO không có dữ liệu cho các từ đã nhập. Lần tra cứu này có thể vẫn bị tính phí.')
-      } else if (!controller.signal.aborted) {
-        add(result.rows, `DataForSEO Labs trả về ${result.rows.length}/${keywords.length} từ khóa.`)
-      }
-    } catch {
-      setError('Không nhận được kết quả. Kiểm tra máy chủ và chi phí trước khi thử lại.')
-    } finally {
-      pending.current = null
-      setBusy(false)
-      setKeywords(null)
-    }
-  }
-  return (
-    <div className="rs-form">
-      <p>
-        DataForSEO Labs · Google Mỹ, tiếng Anh. Máy chủ cần bật dịch vụ và cấu hình tài khoản. Mỗi lần gửi có
-        thể phát sinh phí theo tài khoản, kể cả khi đóng cửa sổ trong lúc tra cứu.
-      </p>
-      {!keywords ? (
-        <>
-          <label>
-            Từ khóa công khai (tối đa 100)
-            <textarea
-              rows={6}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Mỗi từ khóa một dòng hoặc cách nhau bằng dấu phẩy"
-            />
-          </label>
-          <small>
-            Không nhập thông tin khách hàng, URL, tên miền hoặc dữ liệu riêng. Không tự gửi từ khóa trong bảng,
-            tệp hay báo cáo.
-          </small>
-          {error && <p role="alert">{error}</p>}
-          <button className="btn primary" disabled={!draft.trim()} onClick={preview}>
-            Kiểm tra trước khi gửi <ChevronRight size={16} />
-          </button>
-        </>
-      ) : (
-        <>
-          <b>Chỉ gửi {keywords.length} từ khóa sau đến DataForSEO:</b>
-          <ul className="rs-preview">
-            {keywords.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-          <div className="row spread">
-            <button className="btn" disabled={busy} onClick={() => setKeywords(null)}>
-              Chỉnh sửa
-            </button>
-            <button className="btn primary" disabled={busy} onClick={send}>
-              {busy ? (
-                <>
-                  <LoaderCircle className="spin" size={16} /> Đang tra cứu…
-                </>
-              ) : (
-                'Xác nhận gửi và trả phí'
-              )}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
   )
 }
 
@@ -419,11 +285,11 @@ function findRows(rows, filters, sort) {
     })
 }
 
+const limits = { volume: 'Lượt tìm tối thiểu', kd: 'KD tối đa', cpc: 'CPC tối đa (USD)' }
 const initialSort = { column: 'volume', direction: -1 }
 const titles = {
   links: 'Nguồn tra cứu',
   import: 'Nhập CSV/TSV',
-  paid: 'Tra cứu trả phí',
   clear: 'Xóa bảng từ khóa?',
 }
 export function Research({ visible, report }) {
@@ -438,13 +304,12 @@ export function Research({ visible, report }) {
   const matches = useMemo(() => findRows(rows, filters, sort), [rows, filters, sort])
   const sources = useMemo(() => [...new Set(rows.flatMap((r) => r.sources))], [rows])
   const columns = useMemo(
-    () =>
-      Object.entries(metrics).filter(
-        ([key]) => ['volume', 'kd', 'cpc'].includes(key) || rows.some((r) => r[key] != null),
-      ),
+    () => Object.entries(metrics).filter(([key]) => rows.some((r) => r[key] != null)),
     [rows],
   )
+  const showTrend = useMemo(() => rows.some((r) => r.trend || r.related), [rows])
   if (!visible) return null
+  const availableLimits = columns.filter(([key]) => limits[key])
   const demo = sources.includes(exampleSource)
   const filtered = Object.values(filters).some(Boolean)
   const pages = Math.ceil(matches.length / pageSize)
@@ -457,7 +322,7 @@ export function Research({ visible, report }) {
     setRows(next)
     setMessage(notice)
     filter(filtersOff)
-    setSort(initialSort)
+    setSort(next.some((r) => r.volume != null) ? initialSort : { column: 'clicks', direction: -1 })
     setModal(null)
   }
   function add(incoming, notice) {
@@ -481,7 +346,7 @@ export function Research({ visible, report }) {
         incoming,
         fromReport
           ? `Đã lấy ${incoming.length} từ khóa từ báo cáo.`
-          : `Đã tạo ${incoming.length} từ khóa. Ý định là gợi ý, không phải số liệu đo lường.`,
+          : `Đã tạo ${incoming.length} gợi ý. Nhập CSV từ Google Search Console để đối chiếu lượt nhấp và vị trí trung bình.`,
       )
     } catch (err) {
       setMessage(err.message)
@@ -543,7 +408,7 @@ export function Research({ visible, report }) {
           <button className="btn">Tạo gợi ý</button>
         </form>
         <div className="row spread rs-actions">
-          <small>Gợi ý xử lý tại chỗ · Không gửi dữ liệu đến AI</small>
+          <small>Tạo gợi ý và đọc CSV ngay trong trình duyệt</small>
           <div className="row">
             <button
               onClick={() => generate(true)}
@@ -554,11 +419,6 @@ export function Research({ visible, report }) {
             <button onClick={() => setModal('import')}>
               <Upload size={16} /> Nhập CSV/TSV
             </button>
-            {location.protocol !== 'file:' && (
-              <button onClick={() => setModal('paid')}>
-                <Globe2 size={16} /> Tra cứu trả phí
-              </button>
-            )}
           </div>
         </div>
       </section>
@@ -644,24 +504,22 @@ export function Research({ visible, report }) {
               <option key={s}>{s}</option>
             ))}
           </select>
-          <button className="btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            <SlidersHorizontal size={15} /> Lọc chỉ số
-          </button>
+          {availableLimits.length > 0 && (
+            <button className="btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              <SlidersHorizontal size={15} /> Lọc chỉ số
+            </button>
+          )}
           {filtered && (
             <button className="text-btn" onClick={() => filter(filtersOff)}>
               Xóa lọc
             </button>
           )}
         </div>
-        {expanded && (
+        {expanded && availableLimits.length > 0 && (
           <div className="rs-tools rs-limits">
-            {[
-              ['volume', 'Lượt tìm tối thiểu'],
-              ['kd', 'KD tối đa'],
-              ['cpc', 'CPC tối đa (USD)'],
-            ].map(([key, label]) => (
+            {availableLimits.map(([key]) => (
               <label key={key}>
-                {label}
+                {limits[key]}
                 <input
                   type="number"
                   min="0"
@@ -687,7 +545,7 @@ export function Research({ visible, report }) {
                   {heading('keyword', 'Từ khóa')}
                   {heading('intent', 'Ý định')}
                   {columns.map(([key, title]) => heading(key, title))}
-                  <th scope="col">Xu hướng</th>
+                  {showTrend && <th scope="col">Xu hướng</th>}
                   <th scope="col">Nguồn</th>
                 </tr>
               </thead>
@@ -720,9 +578,11 @@ export function Research({ visible, report }) {
                         {metric(key, r[key])}
                       </td>
                     ))}
-                    <td>
-                      <Trend trend={r.trend} related={r.related} />
-                    </td>
+                    {showTrend && (
+                      <td>
+                        <Trend trend={r.trend} related={r.related} />
+                      </td>
+                    )}
                     <td title={r.sources.join(' · ')}>
                       {r.sources[0]}
                       {r.sources.length > 1 && ` +${r.sources.length - 1}`}
@@ -776,7 +636,6 @@ export function Research({ visible, report }) {
         <Dialog title={modal.keyword || titles[modal]} close={() => setModal(null)}>
           {modal === 'links' && <ResourceLinks />}
           {modal === 'import' && <ImportForm add={add} />}
-          {modal === 'paid' && <PaidForm add={add} />}
           {modal.keyword && <TermDetails row={modal} />}
           {modal === 'clear' && (
             <div className="rs-form">

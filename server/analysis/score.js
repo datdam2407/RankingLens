@@ -34,7 +34,7 @@ const importance = new Map(
     privacy: 3,
     'opt-out': 3,
     axe: 4,
-    'web-risk': 4,
+    unsafe: 4,
     gsc: 2,
   }),
 )
@@ -72,8 +72,8 @@ export function scoreChecks(checks, flags = {}) {
     gates.push(`Tổng điểm tối đa 35/100: ${blockers.join(', ')}.`)
     if (score !== null) score = Math.min(score, 35)
   }
-  if (flags.unsafe || failed.has('web-risk')) {
-    gates.unshift('Web Risk cảnh báo URL không an toàn: tổng điểm 0/100.')
+  if (flags.unsafe || failed.has('unsafe')) {
+    gates.unshift('Có cảnh báo URL không an toàn: tổng điểm 0/100.')
     score = 0
   }
   return { score, gates, pillars }

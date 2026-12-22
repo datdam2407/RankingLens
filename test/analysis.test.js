@@ -104,7 +104,6 @@ test('HTTP/size caps apply only to serving; missing transport data is not failur
     'compression',
     'ttfb',
     'gsc',
-    'web-risk',
     'axe',
     'robots-google',
     'raw-coverage',

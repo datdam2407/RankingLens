@@ -157,7 +157,11 @@ export function Technical({ report }) {
             và trạng thái đồng ý có thể khác trình duyệt thật.
           </p>
           {!samples.desktop && !samples.mobile && (
-            <div className="note">Không có bản DOM từ trình duyệt cô lập. Kết quả dựa trên HTML gốc.</div>
+            <div className="note">
+              {report.runtime === 'netlify'
+                ? 'Bản Netlify quét HTML gốc, không chạy Chromium. Các phép đo cần JavaScript, DOM hoặc axe-core được để ở trạng thái chưa đo.'
+                : 'Không có bản DOM từ trình duyệt cô lập. Kết quả dựa trên HTML gốc.'}
+            </div>
           )}
           <Rows
             rows={Object.entries({ desktop: 'Máy tính', mobile: 'Di động', gpc: 'Sec-GPC: 1' }).map(
@@ -212,9 +216,7 @@ export function Technical({ report }) {
         rows={Object.entries({
           crux: 'CrUX',
           psi: 'PageSpeed Insights',
-          risk: 'Web Risk',
           gsc: 'Search Console',
-          volume: 'DataForSEO',
         }).map(([k, name]) => [
           name,
           source !== 'url'
@@ -255,7 +257,6 @@ export function Scoring({ report }) {
       <ul>
         <li>HTTP khác 200 hoặc HTML vượt 2 MiB: tối đa 40/100 ở nhóm hạ tầng.</li>
         <li>Chặn Googlebot, noindex hoặc canonical khác đích: tổng điểm tối đa 35/100.</li>
-        <li>Web Risk xác nhận có mối đe dọa: tổng điểm về 0.</li>
       </ul>
       <p className="note">
         Độ dài tiêu đề, độ dễ đọc và tín hiệu tin cậy là gợi ý biên tập. Đánh giá tự động không chứng nhận

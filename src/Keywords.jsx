@@ -10,7 +10,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react'
 import { format } from './report'
-import { parseQueries } from '../shared/queries.js'
+import { parseQueries, queryKey } from '../shared/queries.js'
 
 function stats(row) {
   return [
@@ -94,7 +94,7 @@ export function Keywords({ report, open, pickKeyword, clearImport }) {
             <span className={'priority ' + g.priority}>
               {g.priority === 'P0' ? 'Cao' : g.priority === 'P1' ? 'Vừa' : 'Thấp'} · {g.priority}
             </span>
-            <span>{format(g.volumeUS ?? (g.stats?.query === g.primary ? g.stats?.volume : null))}</span>
+            <span>{format(queryKey(g.stats?.query) === queryKey(g.primary) ? g.stats?.volume : null)}</span>
             <ChevronRight size={17} />
           </button>
         ))}
@@ -106,10 +106,8 @@ export function Keywords({ report, open, pickKeyword, clearImport }) {
           </div>
         )}
         <p className="kw-description">
-          {report.states.volume === 'ok'
-            ? 'Nguồn: Google Ads US qua DataForSEO. '
-            : 'Lượng tìm kiếm cần có số liệu Google Ads US hoặc cột Volume trong CSV. '}
-          Dấu “—” nghĩa là chưa có dữ liệu, không phải 0.
+          Lượt tìm/tháng lấy từ cột Volume trong CSV khi truy vấn khớp với từ khóa chính. Dấu “—” nghĩa là
+          chưa có dữ liệu, không phải 0.
         </p>
       </section>
       <section className="panel queries">
@@ -217,19 +215,6 @@ export function KeywordDetail({ group }) {
             <p>Truy vấn này có nhiều URL cùng miền. Kiểm tra khả năng cạnh tranh nội bộ.</p>
           )}
         </div>
-      )}
-      {group.months?.length > 0 && (
-        <details>
-          <summary>Lượng tìm kiếm theo tháng (Mỹ)</summary>
-          <dl className="rows">
-            {group.months.map((row) => (
-              <div key={row.month}>
-                <dt>{row.month}</dt>
-                <dd>{format(row.volume)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
       )}
       <h4>{group.placement}</h4>
       <p>{group.action}</p>

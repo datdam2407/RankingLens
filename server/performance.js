@@ -1,11 +1,4 @@
-import {
-  cleanPage,
-  manualKeywords,
-  performanceRow,
-  readSerp,
-  rowLimit,
-  serpType,
-} from '../shared/performance.js'
+import { performanceRow, rowLimit } from '../shared/performance.js'
 
 async function post(url, authorization, body, signal) {
   const response = await fetch(url, {
@@ -95,61 +88,6 @@ export async function loadPerformance(body, signal) {
     signal?.throwIfAborted()
     return {
       error: 'Không đọc được Search Console. Kiểm tra quyền của thuộc tính, mã truy cập và hạn mức.',
-    }
-  }
-}
-
-async function organic(query, auth, signal) {
-  // A Live request accepts one task and can incur a charge. Never auto-retry.
-  const data = await post(
-    'https://api.dataforseo.com/v3/serp/google/organic/live/advanced',
-    auth,
-    [
-      {
-        keyword: query,
-        location_code: 2840,
-        language_code: 'en',
-        se_domain: 'google.com',
-        device: 'desktop',
-        os: 'windows',
-        depth: 30,
-      },
-    ],
-    signal,
-  )
-  const task = data.tasks?.[0]
-  if (task?.status_code !== 20000) throw new Error('SERP unavailable')
-  const items = []
-  for (const item of task.result[0].items) {
-    const page = cleanPage(item.url)
-    if (item.type === 'organic' && page && item.rank_group >= 1 && item.rank_group <= 30)
-      items.push({ page, rank: item.rank_group })
-  }
-  return { query, items }
-}
-
-export async function lookupSerp(body, signal) {
-  if (body?.confirm !== true) return { error: 'Cần xác nhận tra cứu có tính phí.' }
-  const { ENABLE_SERP, DATAFORSEO_AUTH } = process.env
-  if (ENABLE_SERP !== 'true' || !DATAFORSEO_AUTH) return { error: 'Máy chủ chưa bật DataForSEO SERP Live.' }
-  let words
-  try {
-    words = manualKeywords(body.keywords)
-  } catch (err) {
-    return { error: err.message }
-  }
-  const limit = deadline(signal)
-  const settled = await Promise.allSettled(
-    words.map((word) => organic(word, `Basic ${DATAFORSEO_AUTH}`, limit)),
-  )
-  signal?.throwIfAborted()
-  const results = settled.flatMap(({ value }) => (value?.items.length ? [value] : []))
-  try {
-    const snapshot = readSerp({ type: serpType, capturedAt: new Date().toISOString(), results })
-    return { snapshot, failed: words.length - results.length }
-  } catch {
-    return {
-      error: 'Không nhận được thứ hạng hợp lệ. Kiểm tra tài khoản và chi phí DataForSEO trước khi thử lại.',
     }
   }
 }

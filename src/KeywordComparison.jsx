@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Upload, Download, ChartNoAxesColumn, X, ChevronRight } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Search, Upload, Download, X, ChevronRight } from 'lucide-react'
 import { Dialog } from './Details'
 import { ImportCSV } from './Keywords'
 import { download, format } from './report'
@@ -19,56 +19,6 @@ function stat(row, key) {
   return key === 'ctr' ? `${format(value * 100, 2)}%` : format(value, 2)
 }
 
-function RankingConsent({ site, onData }) {
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const controller = useRef(null)
-  useEffect(() => () => controller.current?.abort(), [])
-  const hostname = new URL(site.url).hostname
-  async function search() {
-    controller.current = new AbortController()
-    setBusy(true)
-    setError('')
-    try {
-      const response = await fetch('/api/rankings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hostname, confirm: true }),
-        signal: controller.current.signal,
-      })
-      const data = await response.json()
-      if (data.error) setError(data.error)
-      else if (!data.queries?.length)
-        setError('Không có thứ hạng tự nhiên trong mẫu của nhà cung cấp. Dữ liệu trước đó vẫn được giữ.')
-      else onData(data.queries, 'DataForSEO · Tên miền · Ước tính')
-    } catch {
-      setError('Chưa lấy được dữ liệu thứ hạng. Không có kết quả mới.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="prose">
-      <p>
-        Chỉ gửi tên miền <b>{hostname}</b> tới DataForSEO Labs để lấy tối đa 100 từ khóa tự nhiên tại Mỹ.
-        Không gửi HTML, đường dẫn hay bảng truy vấn đã nhập.
-      </p>
-      <p className="note">
-        Tính năng này cần quản trị viên bật API tính phí. Kết quả là vị trí ước tính trên tên miền, không phải
-        số nhấp thực. Khi thành công, dữ liệu mới sẽ thay nguồn từ khóa của bên này.
-      </p>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      <button className="btn primary" disabled={busy} onClick={search}>
-        {busy ? 'Đang tra cứu…' : 'Đồng ý tra cứu có tính phí'}
-      </button>
-    </div>
-  )
-}
-
 export function KeywordComparison({ sites, setSites, visible }) {
   const [focus, setFocus] = useState(0)
   const [metric, setMetric] = useState('clicks')
@@ -76,11 +26,10 @@ export function KeywordComparison({ sites, setSites, visible }) {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null)
   const [limit, setLimit] = useState(30)
-  const [onPage, setOnPage] = useState(
-    !sites.some((s) => s.queries?.length) && sites.some((s) => s.report && !s.error),
-  )
-  const matrix = useMemo(() => keywordMatrix(sites, onPage), [sites, onPage])
   const measured = sites.filter((s) => s.queries?.length)
+  const hasReports = sites.some((s) => s.report && !s.error)
+  const [onPage, setOnPage] = useState(!measured.length && hasReports)
+  const matrix = useMemo(() => keywordMatrix(sites, onPage), [sites, onPage])
   const mixed = new Set(measured.map((s) => s.sourceLabel)).size > 1
   const canCheck = (i) => (onPage ? sites[i].report && !sites[i].error : !!sites[i].queries?.length)
   const comparable = sites.filter((_, i) => canCheck(i)).length >= 2
@@ -107,7 +56,7 @@ export function KeywordComparison({ sites, setSites, visible }) {
               ? 'impressions'
               : 'volume',
       )
-    changeSource(false)
+    changeSource(!queries?.length && measured.length === 1 && hasReports)
     setModal(null)
   }
   const current = modal && sites[modal.index]
@@ -146,7 +95,7 @@ export function KeywordComparison({ sites, setSites, visible }) {
                     <p>
                       {site.queries?.length
                         ? 'Chưa thấy lượt nhấp hoặc vị trí trong top 10.'
-                        : 'Nhập truy vấn cùng kỳ hoặc tra thứ hạng tên miền.'}
+                        : 'Nhập CSV cùng kỳ để xem lượt nhấp và vị trí trung bình.'}
                     </p>
                   )}
                 </div>
@@ -156,12 +105,6 @@ export function KeywordComparison({ sites, setSites, visible }) {
                       <Upload size={14} />
                       Nhập CSV
                     </button>
-                    {location.protocol !== 'file:' && (
-                      <button className="text-btn" onClick={() => setModal({ type: 'ranks', index: i })}>
-                        <ChartNoAxesColumn size={15} />
-                        Tra hạng US
-                      </button>
-                    )}
                     {!!site.queries?.length && (
                       <button
                         className="icon-btn"
@@ -178,8 +121,10 @@ export function KeywordComparison({ sites, setSites, visible }) {
           })}
         </div>
         <p className="compare-note">
-          Ưu tiên cụm có lượt nhấp, sau đó đến vị trí 1–10. Volume chỉ thể hiện nhu cầu tìm kiếm. CSV được đối
-          chiếu ngay trong trình duyệt, không gửi đến AI hay máy chủ.
+          {measured.length
+            ? 'Ưu tiên cụm có lượt nhấp, sau đó đến vị trí 1–10. Volume chỉ thể hiện nhu cầu tìm kiếm.'
+            : 'Để xem vị trí trung bình thực tế, nhập bảng Truy vấn từ Google Search Console đã lọc theo Hoa Kỳ cho từng trang bạn có quyền xem.'}{' '}
+          CSV được đối chiếu ngay trong trình duyệt, không gửi đến máy chủ.
         </p>
       </section>
       <section className="panel keyword-matrix">
@@ -334,13 +279,7 @@ export function KeywordComparison({ sites, setSites, visible }) {
       {visible && modal && (
         <Dialog
           close={() => setModal(null)}
-          title={
-            modal.type === 'csv'
-              ? `Nhập CSV · ${siteLabel(current.url)}`
-              : modal.type === 'ranks'
-                ? 'Tra thứ hạng Google US'
-                : modal.row.query
-          }
+          title={modal.type === 'csv' ? `Nhập CSV · ${siteLabel(current.url)}` : modal.row.query}
         >
           {modal.type === 'csv' && (
             <ImportCSV
@@ -350,9 +289,6 @@ export function KeywordComparison({ sites, setSites, visible }) {
                 setRows(modal.index, queries, scope === 'domain' ? 'CSV · Hostname · US' : 'CSV · URL · US')
               }
             />
-          )}
-          {modal.type === 'ranks' && (
-            <RankingConsent site={current} onData={(rows, source) => setRows(modal.index, rows, source)} />
           )}
           {modal.type === 'term' && (
             <div className="prose">

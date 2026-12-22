@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {
   analyzePerformance,
   inRank,
-  manualKeywords,
   parsePerformance,
+  parseSerp,
   performanceCSV,
   readSerp,
   rowLimit,
@@ -12,7 +12,7 @@ import {
   serpMovements,
   serpType,
 } from '../shared/performance.js'
-import { loadPerformance, lookupSerp } from '../server/performance.js'
+import { loadPerformance } from '../server/performance.js'
 
 const rows = (csv) => parsePerformance(csv).rows
 
@@ -167,11 +167,60 @@ test('organic snapshots validate the source and compare only matching queries an
   assert.throws(() => readSerp({ ...before, type: 'gsc' }))
   assert.throws(() => snapshot('word', [{ page: 'https://example.org', rank: 31 }]))
   assert.throws(() => snapshot('word', [{ page: 'file:///a', rank: 1 }]))
-  assert.deepEqual(manualKeywords(['Hat', '   hat  ']), ['hat'])
+  assert.throws(() => readSerp({ ...before, results: [...before.results, ...before.results] }))
+  assert.throws(() => readSerp({ ...before, capturedAt: null }))
 })
 
-// No test uses network access or configured credentials. Each provider sees only
-// the mock environment and responses defined in that test.
+test('local CSV, TSV and saved JSON keep organic ranks separate from GSC averages', (t) => {
+  const calls = fixture(t, {})
+  const csv = `\uFEFFQuery,Rank,URL
+"Boots, Hiking",30,https://example.org/boots
+"boots,  hiking",1,https://example.org/boots/#detail
+Trail,3,https://example.org/trail
+Guide,1,https://example.org/guide
+City,1,https://example.org/city`
+  const current = parseSerp(csv, '2026-07-09T07:30:00-07:00')
+  assert.equal(current.capturedAt, '2026-07-09T14:30:00.000Z')
+  assert.equal(current.type, serpType)
+  assert.equal(current.results.length, 4)
+  assert.deepEqual(current.results[0], {
+    query: 'boots, hiking',
+    items: [
+      { page: 'https://example.org/boots/', rank: 1 },
+      { page: 'https://example.org/boots', rank: 30 },
+    ],
+  })
+  const previous = parseSerp('url\tQUERY\trank\nhttps://example.org/boots\tBoots, Hiking\t9', '2026-06-05')
+  const restored = parseSerp(JSON.stringify(previous), '')
+  assert.deepEqual(restored, previous)
+  const comparison = serpMovements(current.results[0], restored)
+  assert.equal(comparison.rows.length, 1)
+  assert.equal(comparison.rows[0].movement, 8)
+  assert.throws(() => parsePerformance(csv), /Top 30/)
+  assert.equal(calls.length, 0)
+})
+
+test('Top 30 rejects ambiguous sources, missing data, bad URLs and duplicate or invalid ranks', () => {
+  for (const input of [
+    '',
+    '{',
+    '{}',
+    'Query,Rank,URL',
+    'Query,Position,Page\nword,4,https://example.org/',
+    'Query,Rank,Rank\nword,4,https://example.org/',
+    'Query,Rank,URL\nword,1',
+    'Query,Rank,URL\n,3,https://example.org/',
+    'Query,Rank,URL\nword,4,file:///a',
+    'Query,Rank,URL\nword,4,https://user@example.org/',
+    'Query,Rank,URL\nword,1,https://example.org/a\nWORD,1,https://example.org/b',
+  ])
+    assert.throws(() => parseSerp(input))
+  for (const rank of ['0', '31', '-1', '1.5', '1e1', ''])
+    assert.throws(() => parseSerp(`Query,Rank,URL\nword,${rank},https://example.org/`))
+  assert.throws(() => parseSerp('Query,Rank,URL\nword,3,https://example.org/', ''), /thời điểm/)
+})
+
+// No test uses network access or configured credentials.
 function fixture(t, env, fake) {
   const original = process.env
   process.env = env
@@ -192,28 +241,15 @@ const mockGsc = {
   GSC_PROPERTY: 'sc-domain:example.org',
   GSC_ACCESS_TOKEN: 'mock',
 }
-const mockSerp = { ENABLE_SERP: 'true', DATAFORSEO_AUTH: 'mock' }
 
-test('providers fail closed without exact opt-ins; SERP refuses bulk tasks and URLs', async (t) => {
-  const calls = fixture(t, { ...mockGsc, ...mockSerp })
-  for (const confirm of [false, undefined, 'true', 1]) {
+test('GSC requires both server configuration and explicit confirmation', async (t) => {
+  const calls = fixture(t, { ...mockGsc })
+  for (const confirm of [false, undefined, 'true', 1])
     assert.ok((await loadPerformance({ confirm })).error)
-    assert.ok((await lookupSerp({ confirm, keywords: ['public'] })).error)
+  for (const setting of Object.keys(mockGsc)) {
+    process.env = { ...mockGsc, [setting]: '' }
+    assert.ok((await loadPerformance({ confirm: true })).error)
   }
-  for (const keywords of [
-    null,
-    [],
-    ['a', 'b', 'c', 'd'],
-    ['https://example.org/'],
-    ['x'.repeat(81)],
-    ['x@example.org'],
-    [23],
-  ])
-    assert.ok((await lookupSerp({ confirm: true, keywords })).error)
-  process.env.ENABLE_SERP = '1'
-  process.env.ENABLE_GSC_REPORTS = 'yes'
-  assert.ok((await lookupSerp({ confirm: true, keywords: ['public'] })).error)
-  assert.ok((await loadPerformance({ confirm: true })).error)
   assert.equal(calls.length, 0)
 })
 
@@ -251,46 +287,5 @@ test('GSC reads only configured property, two adjacent 28-day periods, by page, 
     assert.equal(body.type, 'web')
     assert.deepEqual(body.dimensions, ['query', 'page'])
     assert.equal(body.dimensionFilterGroups[0].filters[0].expression, 'usa')
-  }
-})
-
-test('one live task per explicitly supplied keyword, no forwarded options, no retry, organic rank_group only', async (t) => {
-  const calls = fixture(t, { ...mockSerp }, ([payload]) => ({
-    tasks: [
-      {
-        status_code: payload.keyword === 'failed' ? 40400 : 20000,
-        result: [
-          {
-            items: [
-              { type: 'paid', rank_group: 1, url: 'https://example.org/ad' },
-              { type: 'organic', rank_group: 2, rank_absolute: 4, url: 'https://example.org/trails' },
-              { type: 'organic', rank_group: 31, url: 'https://example.org/after' },
-            ],
-          },
-        ],
-      },
-    ],
-  }))
-  const result = await lookupSerp({
-    confirm: true,
-    keywords: ['Hiking', 'hiking', 'failed'],
-    rows: ['private'],
-    depth: 1000,
-  })
-  assert.equal(calls.length, 2)
-  assert.equal(result.failed, 1)
-  assert.deepEqual(result.snapshot.results, [
-    { query: 'hiking', items: [{ page: 'https://example.org/trails', rank: 2 }] },
-  ])
-  for (const { url, body, options } of calls) {
-    assert.equal(url, 'https://api.dataforseo.com/v3/serp/google/organic/live/advanced')
-    assert.equal(options.redirect, 'error')
-    assert.equal(options.headers.Authorization, 'Basic mock')
-    assert.equal(options.body.includes('private'), false)
-    assert.equal(body.length, 1)
-    assert.equal(body[0].location_code, 2840)
-    assert.equal(body[0].language_code, 'en')
-    assert.equal(body[0].device, 'desktop')
-    assert.equal(body[0].depth, 30)
   }
 })

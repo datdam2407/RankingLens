@@ -14,7 +14,6 @@ export const tools = {
 }
 export const exampleSource = 'Ví dụ giả lập'
 export const localSource = 'Gợi ý cục bộ'
-export const providerSource = 'DataForSEO Labs'
 export const maxRows = 20000
 const fields = ['volume', 'cpc', 'kd', 'intent', 'trend', 'related', 'clicks', 'impressions', 'ctr', 'position']
 
@@ -79,29 +78,6 @@ export function splitKeywords(input) {
   ]
 }
 
-// Both sides of the paid dialog use the same whitelist. No URLs, domains, emails,
-// numbers resembling contact details, file contents or additional payload fields.
-export function publicKeywords(input) {
-  if (!Array.isArray(input) || !input.length || input.length > 100)
-    throw new Error('Nhập từ 1 đến 100 từ khóa công khai.')
-  const keywords = input.map((value) => {
-    if (typeof value !== 'string' || value.length > 80 || /[\p{C}]/u.test(value))
-      throw new Error('Mỗi từ khóa cần nằm trên một dòng và dài tối đa 80 ký tự.')
-    const keyword = queryKey(value)
-    if (
-      !/^[a-z0-9][a-z0-9 '&+()-]*\??$/.test(keyword) ||
-      !/[a-z]/.test(keyword) ||
-      keyword.replace(/\D/g, '').length >= 7 ||
-      keyword.split(' ').length > 10
-    )
-      throw new Error(
-        'Chỉ dùng cụm từ tiếng Anh công khai, tối đa 10 từ. Không nhập URL, tên miền, email, số điện thoại hoặc thông tin riêng.',
-      )
-    return keyword
-  })
-  return [...new Set(keywords)]
-}
-
 export const isQuestion = (text) =>
   /^(?:how|what|where|when|which|why|who|can|could|is|are|do|does|should|will|would)\b|\?$/i.test(text)
 export function expandKeywords(seeds) {
@@ -134,10 +110,9 @@ export function expandKeywords(seeds) {
 // Only inspect the active report when explicitly requested; never return URL/page data.
 export function reportKeywords(report, seeds) {
   if (!report || report.source === 'example' || report.demo) return []
-  const groups = (report.groups || []).flatMap((g) => [
-    { keyword: g.primary, volume: g.volumeUS },
-    ...[...(g.secondary || []), ...(g.questions || [])].map((keyword) => ({ keyword })),
-  ])
+  const groups = (report.groups || []).flatMap((g) =>
+    [g.primary, ...(g.secondary || []), ...(g.questions || [])].map((keyword) => ({ keyword })),
+  )
   const queries = (report.queries || []).map(({ query, volume, clicks, impressions, ctr, position }) => ({
     keyword: query,
     volume,

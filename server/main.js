@@ -2,11 +2,9 @@ import express from 'express'
 import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { audit } from './audit.js'
-import { AuditError, publicUrl } from './network.js'
-import { rankedKeywords } from './metrics.js'
+import { AuditError } from './network.js'
 import { streamScan } from './streamScan.js'
-import { loadPerformance, lookupSerp } from './performance.js'
-import { researchKeywords } from './research.js'
+import { loadPerformance } from './performance.js'
 
 const app = express()
 app.disable('x-powered-by')
@@ -18,15 +16,14 @@ app.use((_req, res, next) => {
   })
   next()
 })
-// Private keys can make both paid spend and non-public search analytics available.
+// Restrict local installations using private analytics credentials.
 // Never expose such an installation on a public interface, including via DNS aliasing.
-const privateMode = [
-  'GSC_ACCESS_TOKEN',
-  'DATAFORSEO_AUTH',
-  'WEB_RISK_API_KEY',
-  'PSI_API_KEY',
-  'CRUX_API_KEY',
-].some((name) => Boolean(process.env[name]))
+const privateMode = ['GSC_ACCESS_TOKEN', 'PSI_API_KEY', 'CRUX_API_KEY'].some((name) =>
+  Boolean(process.env[name]),
+)
+app.get('/api/health', (_req, res) =>
+  res.set('Cache-Control', 'no-store').json({ app: 'RankLens', runtime: 'node', private: false, version: 2 }),
+)
 let active = 0
 const bucket = new Map()
 app.use(
@@ -68,48 +65,21 @@ app.use(
   express.json({ limit: '5mb', inflate: false }),
 )
 app.post('/api/site-scan', streamScan)
-for (const [route, handler] of [
-  ['keyword-research', researchKeywords],
-  ['search-analytics', loadPerformance],
-  ['serp', lookupSerp],
-]) {
-  app.post('/api/' + route, async (req, res) => {
-    if (req.body?.confirm !== true)
-      return res.status(422).json({ error: 'Cần xác nhận sử dụng nguồn dữ liệu.' })
-    const controller = new AbortController()
-    res.once('close', () => controller.abort())
-    active++
-    try {
-      const result = await handler(req.body, controller.signal)
-      if (!res.destroyed) res.status(result.error ? 422 : 200).json(result)
-    } catch {
-      if (!res.destroyed)
-        res
-          .status(502)
-          .json({ error: 'Không lấy được số liệu từ nhà cung cấp. Kiểm tra cấu hình và hạn mức.' })
-    } finally {
-      active--
-      controller.abort()
-    }
-  })
-}
-app.post('/api/rankings', async (req, res) => {
-  const { hostname, confirm } = req.body || {}
-  if (confirm !== true || typeof hostname !== 'string' || !/^[a-z0-9.-]+$/.test(hostname))
-    return res.status(400).json({ error: 'Cần xác nhận và cung cấp đúng một hostname công khai.' })
+app.post('/api/search-analytics', async (req, res) => {
+  if (req.body?.confirm !== true)
+    return res.status(422).json({ error: 'Cần xác nhận sử dụng nguồn dữ liệu.' })
   const controller = new AbortController()
   res.once('close', () => controller.abort())
   active++
   try {
-    const result = await rankedKeywords(publicUrl(hostname).hostname, controller.signal)
+    const result = await loadPerformance(req.body, controller.signal)
     if (!res.destroyed) res.status(result.error ? 422 : 200).json(result)
-  } catch (err) {
+  } catch {
     if (!res.destroyed)
-      res.status(502).json({
-        error: err instanceof AuditError ? err.message : 'Không nhận được dữ liệu từ dịch vụ thứ hạng.',
-      })
+      res.status(502).json({ error: 'Không lấy được số liệu từ nhà cung cấp. Kiểm tra cấu hình và hạn mức.' })
   } finally {
     active--
+    controller.abort()
   }
 })
 app.post('/api/audit', async (req, res) => {

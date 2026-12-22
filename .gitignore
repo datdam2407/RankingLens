@@ -62,3 +62,6 @@ imports/
 ranklens-*.json
 search-console-*.json
 *.xlsx
+
+# Netlify builds and local CLI state
+.netlify/

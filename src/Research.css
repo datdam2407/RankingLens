@@ -290,15 +290,6 @@
   color: var(--fail);
   overflow-wrap: anywhere;
 }
-.rs-preview {
-  list-style-position: inside;
-  padding: 12px;
-  max-height: 200px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  background: var(--quiet);
-  border-radius: 9px;
-}
 .rs-directory a {
   display: grid;
   gap: 3px;

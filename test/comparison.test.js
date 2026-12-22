@@ -12,7 +12,6 @@ import {
   keywordComparisonCSV,
   comparisonCSV,
 } from '../shared/competitiveKeywords.js'
-import { rankedKeywords } from '../server/metrics.js'
 
 const row = (url) => ({ url })
 test('bulk input accepts vs, mixed protocols, pasted lines and meaningful query parameters', () => {
@@ -108,7 +107,7 @@ test('equal evidence gives equal scores and no false champion; limits apply even
   assert.equal(common.results[1].score, 100)
   assert.equal(common.results[0].strengths.length, 0)
   assert.equal(common.results[1].actions.length, 0)
-  sites[0].report.checks[1].id = 'web-risk'
+  sites[0].report.checks[1].id = 'unsafe'
   assert.equal(benchmark(sites).results[0].score, 0)
   sites[0].report.checks = []
   assert.equal(benchmark(sites), null)
@@ -165,46 +164,4 @@ test('export escapes formulas and identifies missing observations', () => {
   assert.equal(csv[1][5], '0')
   assert.equal(csv[2][5], '')
   assert.equal(csv[2][3], 'Chưa ghi nhận')
-})
-test('ranking provider is opt-in, ignores non-organic data, sends only approved hostname and never invents clicks', async (t) => {
-  const keys = ['ENABLE_RANKINGS', 'DATAFORSEO_AUTH']
-  const old = keys.map((k) => process.env[k])
-  t.after(() =>
-    keys.forEach((k, i) => {
-      if (old[i] === undefined) delete process.env[k]
-      else process.env[k] = old[i]
-    }),
-  )
-  let calls = 0
-  const item = (type, rank_group) => ({
-    keyword_data: { keyword: 'Moon Sky', keyword_info: { search_volume: 200 } },
-    ranked_serp_element: { serp_item: { type, rank_group } },
-  })
-  t.mock.method(globalThis, 'fetch', async (_, options) => {
-    calls++
-    const [params] = JSON.parse(options.body)
-    assert.equal(params.target, 'sample.example')
-    assert.equal(params.location_code, 2840)
-    assert.ok(!('keywords' in params))
-    assert.ok(!('url' in params))
-    return Response.json({
-      tasks: [
-        {
-          status_code: 20000,
-          result: [{ items: [item('organic', 7), item('paid', 1), item('organic', 4)] }],
-        },
-      ],
-    })
-  })
-  process.env.DATAFORSEO_AUTH = 'test-only'
-  process.env.ENABLE_RANKINGS = 'false'
-  const signal = AbortSignal.timeout(1000)
-  assert.ok((await rankedKeywords('sample.example', signal)).error)
-  process.env.ENABLE_RANKINGS = 'true'
-  assert.ok((await rankedKeywords('sample.example/page?private=1', signal)).error)
-  const result = await rankedKeywords('sample.example', signal)
-  assert.equal(calls, 1)
-  assert.equal(result.queries.length, 1)
-  assert.equal(result.queries[0].position, 4)
-  assert.equal(result.queries[0].clicks, null)
 })

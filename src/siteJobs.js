@@ -1,3 +1,5 @@
+import { apiFetch } from './api.js'
+import { runBatches } from '../shared/sitemapBatches.js'
 import HtmlWorker from './html.worker.js?worker&inline'
 import { targetUrl } from '../shared/compare.js'
 
@@ -9,7 +11,7 @@ export async function remoteScan(url, limit, inspect, signal, emit) {
     )
   let response
   try {
-    response = await fetch('/api/site-scan', {
+    response = await apiFetch('/api/site-scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: targetUrl(url), limit, inspect }),
@@ -18,12 +20,24 @@ export async function remoteScan(url, limit, inspect, signal, emit) {
   } catch {
     throw new Error('Không kết nối được máy chủ. Kiểm tra URL hoặc nhập tệp XML / HTML.')
   }
-  if (!response.ok || !response.headers.get('content-type')?.includes('application/x-ndjson')) {
-    const error = (await response.json().catch(() => null))?.error
-    throw new Error(
-      error || `Không bắt đầu được lượt quét (HTTP ${response.status}). Không có kết quả web mới.`,
-    )
+  if (response.headers.get('content-type')?.includes('application/json')) {
+    const plan = await response.json()
+    if (!response.ok || plan.mode !== 'batches')
+      throw new Error(plan.error || 'Không nhận được kế hoạch quét từ Netlify.')
+    const send = async (payload) => {
+      const res = await apiFetch('/api/site-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify(payload),
+      })
+      const result = await res.json()
+      if (!res.ok) throw new Error(result.error || 'Không nhận được dữ liệu cho lô này.')
+      return result
+    }
+    return runBatches({ plan, send, signal, emit })
   }
+  if (!response.ok || !response.body) throw new Error('Không nhận được luồng kết quả từ máy chủ.')
   const stream = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let partial = '',
     done = false

@@ -135,7 +135,7 @@ async function request(url, { limit, gpc = false, mobile = false, signal }) {
         'user-agent': agent + (mobile ? ' Mobile' : ''),
         'accept-language': 'en-US,en;q=0.8',
         accept: '*/*',
-        'accept-encoding': 'br, gzip, deflate, zstd',
+        'accept-encoding': zlib.createZstdDecompress ? 'br, gzip, deflate, zstd' : 'br, gzip, deflate',
         ...(gpc ? { 'sec-gpc': '1' } : {}),
       },
     })

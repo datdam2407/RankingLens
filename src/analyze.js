@@ -1,3 +1,4 @@
+import { apiFetch } from './api.js'
 // Keep the file analyzer available even when the preview has no network access.
 import HtmlWorker from './html.worker.js?worker&inline'
 
@@ -42,20 +43,14 @@ export async function requestReport(target, html, signal, comparison = false) {
     return { error: 'Vui lòng nhập URL hợp lệ, ví dụ https://example.com/bai-viet/.' }
   }
   if (html !== undefined) return checkFile(url.href, html, signal)
-  const response = await fetch('/api/audit', {
+  const response = await apiFetch('/api/audit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: url.href, comparison }),
     signal,
   })
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    const reason =
-      response.status === 403
-        ? 'Môi trường xem trước từ chối yêu cầu kiểm tra (HTTP 403).'
-        : `Máy chủ kiểm tra không phản hồi đúng định dạng (HTTP ${response.status}).`
-    return {
-      error: `${reason} Chưa có kết quả mới. Bạn có thể kiểm tra HTML của mình ngay trong trình duyệt.`,
-    }
-  }
-  return response.json()
+  const data = await response.json()
+  if (!response.ok || !Array.isArray(data.checks))
+    return { error: data.error || 'Không nhận được báo cáo hợp lệ từ máy chủ.' }
+  return data
 }

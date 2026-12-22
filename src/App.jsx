@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CircleHelp,
+  Server,
   Download,
   FileCode2,
   FileJson,
@@ -21,6 +22,7 @@ import {
   Printer,
   LoaderCircle,
 } from 'lucide-react'
+import { Connection } from './Connection'
 import { Banner } from './Banner'
 import { Compare } from './Compare'
 import { SiteAudit } from './SiteAudit'
@@ -64,6 +66,14 @@ function Header({ page, navigate, open }) {
           ))}
         </nav>
         <div className="utilities row">
+          <button
+            className="icon-btn"
+            title="Kết nối máy chủ"
+            aria-label="Kết nối máy chủ"
+            onClick={() => open('connection')}
+          >
+            <Server size={17} />
+          </button>
           <button className="icon-btn" title="Lịch sử" aria-label="Lịch sử" onClick={() => open('history')}>
             <History size={18} />
           </button>
@@ -150,6 +160,7 @@ function Export({ report }) {
 }
 
 const dialogTitles = {
+  connection: 'Kết nối máy chủ',
   scoring: 'Cách tính điểm SEO',
   guide: 'Hướng dẫn sử dụng',
   history: 'Lịch sử kiểm tra',
@@ -169,6 +180,11 @@ function App() {
   const [error, setError] = useState('')
   const controller = useRef(null)
   const close = () => open(null)
+  useEffect(() => {
+    const prompt = () => open('connection')
+    window.addEventListener('ranklens:access', prompt)
+    return () => window.removeEventListener('ranklens:access', prompt)
+  }, [])
   const pickKeyword = (i) => {
     setIndex(i)
     open('group')
@@ -258,6 +274,9 @@ function App() {
               <div className="notice blocking row" role="alert">
                 <TriangleAlert size={20} />
                 <span>{error}</span>
+                <button className="text-btn" onClick={() => open('connection')}>
+                  Kiểm tra API
+                </button>
                 <button className="text-btn" onClick={() => open('upload')}>
                   Nhập HTML
                 </button>
@@ -342,6 +361,7 @@ function App() {
           title={modal === 'group' ? report.groups[index]?.primary : dialogTitles[modal]}
           close={close}
         >
+          {modal === 'connection' && <Connection close={close} />}
           {modal === 'guide' && <Guide open={open} />}
           {modal === 'scoring' && <Scoring report={report} />}
           {modal === 'technical' && <Technical report={report} />}

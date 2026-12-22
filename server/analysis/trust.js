@@ -158,20 +158,15 @@ export function external(add, { metrics, page }) {
     'Kiểm tra tên, logo, URL chính thức và sameAs trỏ đến hồ sơ thương hiệu đáng tin cậy.',
     'review',
   )
-  const unsafe = metrics.risk?.unsafe
-  add(
-    'web-risk',
-    typeof unsafe !== 'boolean' ? 'unknown' : unsafe ? 'fail' : 'pass',
-    unsafe ? 'Web Risk cảnh báo URL' : 'Google Web Risk',
-    unsafe === true
-      ? 'Dịch vụ báo URL không an toàn.'
-      : unsafe === false
-        ? 'Không có cảnh báo trong lần tra cứu này.'
-        : 'Không có kết quả tra cứu Web Risk.',
-    unsafe
-      ? 'Tạm ngưng điều hướng đến URL, xử lý cảnh báo và yêu cầu đánh giá lại.'
-      : 'Kết nối Web Risk để kiểm tra URL này.',
-  )
+  if (metrics.risk?.unsafe === true) {
+    add(
+      'unsafe',
+      'fail',
+      'Cảnh báo an toàn',
+      'Báo cáo đầu vào có cảnh báo an toàn.',
+      'Kiểm tra và xử lý trước khi sử dụng URL.',
+    )
+  }
   const gsc = metrics.gsc
   const verdict = gsc?.verdict
   add(

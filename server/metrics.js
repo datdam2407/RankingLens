@@ -53,13 +53,6 @@ async function pageSpeed(url, signal) {
     cls: lab('cumulative-layout-shift'),
   }
 }
-async function webRisk(url, signal) {
-  const q = new URLSearchParams({ uri: url, key: process.env.WEB_RISK_API_KEY })
-  for (const name of ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE']) q.append('threatTypes', name)
-  const result = await json('https://webrisk.googleapis.com/v1/uris:search?' + q, signal)
-  return { unsafe: Boolean(result.threat?.threatTypes?.length) }
-}
-
 // A private installation can supply its own short-lived, read-only OAuth token
 // and one property. No token is accepted from, or sent to, the report client.
 export function owns(property, url) {
@@ -136,7 +129,6 @@ export async function metricsFor(url, signal) {
   const providers = [
     ['crux', process.env.CRUX_API_KEY, crux],
     ['psi', process.env.PSI_API_KEY, pageSpeed],
-    ['risk', process.env.WEB_RISK_API_KEY, webRisk],
     ['gsc', process.env.GSC_ACCESS_TOKEN && owns(process.env.GSC_PROPERTY, url), inspectGoogle],
   ]
   await Promise.all(
@@ -158,87 +150,4 @@ export async function metricsFor(url, signal) {
     }),
   )
   return { metrics, states, queries }
-}
-
-// Opt-in only: DataForSEO bills API usage. US location 2840, English, Google Ads.
-export async function searchVolumes(groups, signal) {
-  if (!process.env.DATAFORSEO_AUTH || !groups.length) return 'off'
-  try {
-    const keywords = [...new Set(groups.map((g) => g.primary).filter((word) => word.length <= 80))].slice(
-      0,
-      20,
-    )
-    const data = await json(
-      'https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live',
-      signal,
-      [{ location_code: 2840, language_code: 'en', keywords }],
-      { Authorization: `Basic ${process.env.DATAFORSEO_AUTH}` },
-    )
-    const list = data.tasks?.[0]?.result
-    if (!list) return 'error'
-    let count = 0
-    for (const group of groups) {
-      const match = list.find((r) => r.keyword?.toLowerCase() === group.primary.toLowerCase())
-      if (num(match?.search_volume) == null) continue
-      count++
-      group.volumeUS = num(match.search_volume)
-      group.months = (match.monthly_searches || [])
-        .slice(0, 12)
-        .reverse()
-        .map((row) => ({ month: `${row.year}-${row.month}`, volume: num(row.search_volume) }))
-      if (!group.stats || group.stats.query === group.primary)
-        group.stats = { ...group.stats, query: group.primary, volume: group.volumeUS }
-    }
-    return count ? 'ok' : 'empty'
-  } catch {
-    return 'error'
-  }
-}
-
-// Separately enabled, billable, non-generative search index. Never pass URL paths,
-// a private query, page text, uploaded files, or client-supplied request options.
-export async function rankedKeywords(hostname, signal) {
-  if (process.env.ENABLE_RANKINGS !== 'true' || !process.env.DATAFORSEO_AUTH)
-    return { error: 'Chưa bật DataForSEO Labs trên máy chủ. Bạn vẫn có thể nhập bảng US của riêng mình.' }
-  if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(hostname)) return { error: 'Tên miền không hợp lệ.' }
-  const data = await json(
-    'https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live',
-    signal,
-    [
-      {
-        target: hostname,
-        location_code: 2840,
-        language_code: 'en',
-        item_types: ['organic'],
-        limit: 100,
-        order_by: ['ranked_serp_element.serp_item.etv,desc'],
-      },
-    ],
-    { Authorization: `Basic ${process.env.DATAFORSEO_AUTH}` },
-  )
-  const task = data.tasks?.[0]
-  if (task?.status_code !== 20000)
-    return {
-      error: 'Không nhận được kết quả xếp hạng từ DataForSEO. Kiểm tra tài khoản, hạn mức và cấu hình.',
-    }
-  const items = task.result?.[0]?.items ?? []
-  const best = new Map()
-  for (const item of items) {
-    const hit = item.ranked_serp_element?.serp_item
-    const term = item.keyword_data?.keyword
-    const position = num(hit?.rank_group)
-    if (hit?.type !== 'organic' || typeof term !== 'string' || !(position > 0)) continue
-    const query = term.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
-    if (!query || best.get(query)?.position <= position) continue
-    best.set(query, {
-      query,
-      position,
-      volume: num(item.keyword_data.keyword_info?.search_volume),
-      clicks: null,
-      impressions: null,
-      ctr: null,
-      observed: item.ranked_serp_element.last_updated_time ?? null,
-    })
-  }
-  return { queries: [...best.values()] }
 }

@@ -8,14 +8,11 @@ import {
   localSource,
   mergeResearch,
   parseResearch,
-  providerSource,
-  publicKeywords,
   reportKeywords,
   researchCsv,
   splitKeywords,
   tools,
 } from '../shared/research.js'
-import { researchKeywords } from '../server/research.js'
 
 // All examples are synthetic. No application data, files, or live APIs are used.
 test('local suggestions are distinct, US English, and never carry fabricated measurements', () => {
@@ -30,6 +27,20 @@ test('local suggestions are distinct, US English, and never carry fabricated mea
   assert.throws(() => expandKeywords([]))
 })
 
+test('local ideas combine with Search Console CSV offline without inferring demand or ranking', (t) => {
+  const network = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'))
+  const ideas = expandKeywords(splitKeywords('ceramic mug'))
+  const gsc = parseResearch('Top queries,Clicks,Impressions,CTR,Position\nCeramic mug,0,5,0%,7.5').rows
+  const rows = mergeResearch(ideas, gsc)
+  assert.equal(rows.length, ideas.length)
+  assert.equal(rows[0].by.position, tools.gsc)
+  assert.equal(rows[0].position, 7.5)
+  assert.equal(rows[0].clicks, 0)
+  assert.ok(rows.every((r) => r.volume == null && r.kd == null && r.cpc == null))
+  assert.ok(rows.slice(1).every((r) => r.position == null && r.impressions == null))
+  assert.equal(network.mock.callCount(), 0)
+})
+
 test('the report adapter selects related exact phrases; never takes a synthetic report or URL', () => {
   const report = {
     source: 'html',
@@ -37,13 +48,12 @@ test('the report adapter selects related exact phrases; never takes a synthetic 
     groups: [
       {
         primary: 'Ceramic mug',
-        volumeUS: 200,
         secondary: ['handmade mug'],
         questions: ['How to glaze a mug?'],
       },
     ],
     queries: [
-      { query: 'ceramic mug', clicks: 0, impressions: 10 },
+      { query: 'ceramic mug', volume: 200, clicks: 0, impressions: 10 },
       { query: 'tea pot', volume: 30 },
     ],
   }
@@ -177,102 +187,4 @@ test('export quotes CSV fields and neutralizes spreadsheet formulas, including i
   assert.equal(decoded.at(-1).Keyword, 'a, "b"')
   assert.equal(decoded.at(-1).Clicks, '0')
   assert.equal(decoded.at(-1).Volume, '')
-})
-
-test('billable input only allows short valid public keyword strings and at most 100 entries', () => {
-  assert.deepEqual(publicKeywords(['Ceramic Mug', 'CERAMIC   mug', 'what is pottery?']), [
-    'ceramic mug',
-    'what is pottery?',
-  ])
-  for (const bad of [
-    null,
-    [],
-    Array(101).fill('mug'),
-    [42],
-    ['https://example.invalid'],
-    ['abc.invalid'],
-    ['name@example.invalid'],
-    ['mug\ncontents'],
-    ['mug 123-456-7890'],
-    ['a'.repeat(81)],
-    ['12345'],
-  ]) {
-    assert.throws(() => publicKeywords(bad))
-  }
-})
-
-test('paid lookup is disabled unless explicitly configured and confirmed; only validated seeds leave the server', async (t) => {
-  const originalEnvironment = process.env
-  process.env = {}
-  t.after(() => {
-    process.env = originalEnvironment
-  })
-  const incoming = { keywords: ['Ceramic mug', 'ceramic mug', 'pottery'], confirm: true }
-  const mock = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: async () => ({
-      status_code: 20000,
-      tasks: [
-        {
-          status_code: 20000,
-          result: [
-            {
-              items: [
-                {
-                  keyword: 'ceramic mug',
-                  keyword_info: {
-                    search_volume: 120,
-                    cpc: 0,
-                    competition: 0.96,
-                    monthly_searches: [
-                      { month: 1, year: 2026, search_volume: 85 },
-                      { month: 12, year: 2025, search_volume: 50 },
-                    ],
-                  },
-                  keyword_properties: { keyword_difficulty: 21 },
-                  search_intent_info: { main_intent: 'commercial' },
-                },
-                { keyword: 'pottery', keyword_info: { competition: 0.99 } },
-                { keyword: 'unrequested', keyword_info: { cpc: 8 } },
-              ],
-            },
-          ],
-        },
-      ],
-    }),
-  }))
-  assert.ok((await researchKeywords(incoming)).error)
-  process.env.DATAFORSEO_AUTH = 'synthetic'
-  assert.ok((await researchKeywords(incoming)).error)
-  process.env.ENABLE_KEYWORD_RESEARCH = 'true'
-  for (const body of [
-    null,
-    { ...incoming, confirm: 'true' },
-    { ...incoming, files: ['ignored'] },
-    { ...incoming, domain: 'example.invalid' },
-    { ...incoming, keywords: ['example.invalid'] },
-  ]) {
-    assert.ok((await researchKeywords(body)).error)
-  }
-  assert.ok((await researchKeywords(incoming, AbortSignal.abort())).error)
-  assert.equal(mock.mock.callCount(), 0)
-  const { rows } = await researchKeywords(incoming, new AbortController().signal)
-  assert.equal(mock.mock.callCount(), 1)
-  const [url, options] = mock.mock.calls[0].arguments
-  assert.equal(url, 'https://api.dataforseo.com/v3/dataforseo_labs/google/keyword_overview/live')
-  assert.equal(options.redirect, 'error')
-  assert.deepEqual(JSON.parse(options.body), [
-    { keywords: ['ceramic mug', 'pottery'], language_code: 'en', location_code: 2840 },
-  ])
-  assert.equal(rows.length, 2)
-  assert.equal(rows[0].by.kd, providerSource)
-  assert.equal(rows[0].kd, 21)
-  assert.equal(rows[0].cpc, 0)
-  assert.equal(rows[0].intent, 'Thương mại')
-  assert.deepEqual(rows[0].trend.values, [50, 85])
-  assert.equal(rows[1].kd, undefined)
-  mock.mock.mockImplementation(async () => {
-    throw new Error('synthetic provider details')
-  })
-  assert.doesNotMatch((await researchKeywords(incoming)).error, /synthetic/)
 })

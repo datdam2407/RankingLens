@@ -4,8 +4,15 @@ import { analyze } from './analysis/index.js'
 import { AuditError, ChallengeError, createSession, MB, publicUrl, readBounded } from './network.js'
 import { owns } from './metrics.js'
 import { parseMap, indexVerdict, summarizeReport } from '../shared/siteReport.js'
+import { mapLimit, mapBudget, pageBudget, batchSize, walkMaps } from '../shared/sitemapBatches.js'
 
-export const limits = { maps: 100, mapBytes: 5 * MB, xmlBytes: 40 * MB, pages: 1000, pageBytes: 250 * MB }
+export const limits = {
+  maps: mapLimit,
+  mapBytes: 5 * MB,
+  xmlBytes: mapBudget,
+  pages: 1000,
+  pageBytes: pageBudget,
+}
 const sensitive =
   /^(?:access_token|token|api[_-]?key|key|authorization|password|secret|session(?:id)?|signature|x-amz-signature|email|auth)$/i
 function scoped(value, origin) {
@@ -38,99 +45,101 @@ function explain(error) {
   return error instanceof AuditError ? error.message : 'Không đọc được tài nguyên trong giới hạn quét.'
 }
 
-// Walk declared maps and sitemap indexes breadth first. Only <loc> directly
-// attached to <url> is a page, not image/video metadata or arbitrary links.
-export async function discoverMaps({ start, session, policy, limit, signal, emit }) {
-  const origin = start.origin
-  const seenMaps = new Set(),
-    seenPages = new Set(),
-    queue = [],
-    pages = []
-  const summary = { maps: 0, failures: 0, ignored: 0, duplicates: 0, omitted: 0, total: 0, limited: false }
-  let bytes = 0
-  function enqueue(target) {
-    const url = scoped(target, origin)
-    if (!url) {
-      summary.ignored++
-      return
-    }
-    if (seenMaps.has(url)) return
-    if (seenMaps.size >= limits.maps) {
-      summary.limited = true
-      return
-    }
-    seenMaps.add(url)
-    queue.push(url)
-  }
-  if (/\.(?:xml|gz)$/i.test(start.pathname) || /\/sitemap[^/]*$/i.test(start.pathname)) enqueue(start.href)
-  for (const url of policy.rules.getSitemaps()) enqueue(url)
-  enqueue(origin + '/sitemap.xml')
-  for (const url of queue) {
-    signal.throwIfAborted()
-    if (bytes >= limits.xmlBytes) {
-      summary.limited = true
-      break
-    }
+function mapRoots(start, policy) {
+  const maps = policy.rules
+    .getSitemaps()
+    .slice(0, mapLimit)
+    .map((url) => scoped(url, start.origin))
+  if (/\.(?:xml|gz)$/i.test(start.pathname) || /\/sitemap[^/]*$/i.test(start.pathname))
+    maps.unshift(start.href)
+  maps.push(start.origin + '/sitemap.xml')
+  return maps
+}
+
+// Every request, including client-submitted follow-up batches, is constrained
+// to the same public origin and reuses the normal robots and DNS checks.
+async function readMap(start, session, url, signal) {
+  if (!scoped(url, start.origin)) throw new AuditError('Tệp XML nằm ngoài nguồn đã chọn.')
+  try {
+    const file = await session.get(url, {
+      originOnly: start.origin,
+      timeout: 12000,
+      limit: limits.mapBytes,
+      assets: true,
+    })
+    stopOnPressure(file.status)
+    const text = await mapContents(file)
+    let parsed
     try {
-      const file = await session.get(url, {
-        originOnly: origin,
-        timeout: 10000,
-        limit: limits.mapBytes,
-        assets: true,
-      })
-      stopOnPressure(file.status)
-      const text = await mapContents(file)
-      bytes += Buffer.byteLength(text)
-      if (bytes > limits.xmlBytes) {
-        summary.limited = true
-        break
-      }
-      let parsed
-      try {
-        parsed = parseMap(text)
-      } catch (err) {
-        throw new AuditError(err.message)
-      }
-      const { index, items } = parsed
-      for (const item of items) {
-        if (index) {
-          enqueue(item?.loc)
-          continue
-        }
-        const page = scoped(item?.loc, origin)
-        if (!page) {
-          summary.ignored++
-          continue
-        }
-        if (seenPages.has(page)) {
-          summary.duplicates++
-          continue
-        }
-        if (seenPages.size >= 100000) {
-          summary.limited = true
-          break
-        }
-        seenPages.add(page)
-        if (pages.length >= limit) {
-          summary.omitted++
-          continue
-        }
-        pages.push({
-          url: page,
-          map: url,
-          lastmod: typeof item?.lastmod === 'string' ? item.lastmod.slice(0, 45) : '',
-        })
-      }
-      summary.maps++
-      emit({ type: 'map', url, kind: index ? 'index' : 'pages', count: items.length })
+      parsed = parseMap(text)
     } catch (err) {
-      if (err instanceof ChallengeError || signal.aborted) throw err
-      summary.failures++
-      emit({ type: 'map', url, error: explain(err) })
+      throw new AuditError(err.message)
     }
+    const { index, items } = parsed
+    const result = {
+      index,
+      entries: [],
+      bytes: Buffer.byteLength(text),
+      count: items.length,
+      duplicates: 0,
+      ignored: 0,
+      omitted: 0,
+      limited: false,
+    }
+    const unique = new Set()
+    for (const item of items) {
+      const page = scoped(item?.loc, start.origin)
+      if (!page) {
+        result.ignored++
+        continue
+      }
+      if (unique.has(page)) {
+        if (!index) result.duplicates++
+        continue
+      }
+      unique.add(page)
+      if (result.entries.length >= (index ? mapLimit : limits.pages)) {
+        if (!index) result.omitted++
+        result.limited = true
+        continue
+      }
+      result.entries.push({
+        url: page,
+        lastmod: typeof item.lastmod === 'string' ? item.lastmod.slice(0, 45) : '',
+      })
+    }
+    return result
+  } catch (err) {
+    if (signal.aborted || err instanceof ChallengeError) throw err
+    return { error: explain(err) }
   }
-  summary.total = seenPages.size
-  return { pages, summary }
+}
+export function discoverMaps({ start, session, policy, limit, signal, emit }) {
+  return walkMaps({
+    roots: mapRoots(start, policy),
+    limit,
+    signal,
+    emit,
+    read: (url) => readMap(start, session, url, signal),
+  })
+}
+
+// Resolve common redirects (HTTP to HTTPS and bare domain to www) without
+// expanding the scan to unrelated hosts or downgrading HTTPS.
+async function canonicalStart(start, session) {
+  const original = await session.policy(start)
+  const dest = publicUrl(original.response.url)
+  if (
+    dest.origin !== start.origin &&
+    dest.protocol === 'https:' &&
+    dest.hostname.replace(/^www\./, '') === start.hostname.replace(/^www\./, '')
+  ) {
+    const canonical = new URL(start.href)
+    canonical.protocol = dest.protocol
+    canonical.host = dest.host
+    return { start: canonical, policy: await session.policy(canonical) }
+  }
+  return { start, policy: original }
 }
 
 // Index status is never inferred from a sitemap, traffic or an HTTP 200.
@@ -178,28 +187,51 @@ function summarize(item, file, robots) {
 }
 
 // Each job lives in one isolated worker and shares a robots cache. Network
-// concurrency is bounded per job; no Chromium, PSI or paid requests per URL.
+// concurrency is bounded per job; no Chromium or PSI requests per URL.
 export async function scanWebsite(body, signal, emit, options = {}) {
-  const start = publicUrl(body.url)
-  if (!scoped(start.href, start.origin)) throw new AuditError('Không dùng URL chứa thông tin riêng tư.')
+  const input = publicUrl(body.url)
+  if (!scoped(input.href, input.origin)) throw new AuditError('Không dùng URL chứa thông tin riêng tư.')
   const limit = body.limit ?? 500
   if (!Number.isInteger(limit) || limit < 1 || limit > limits.pages)
     throw new AuditError('Chọn từ 1 đến 1.000 URL.')
   const session = options.session ?? createSession(signal)
-  const policy = await session.policy(start)
+  const { start, policy } = await canonicalStart(input, session)
   const { pages, summary } = await discoverMaps({ start, session, policy, limit, signal, emit })
-  const inspect = options.inspect ?? inspectionService(body.inspect === true, signal)
   emit({ type: 'plan', summary, count: pages.length })
   if (!pages.length)
     throw new AuditError(
       'Không tìm thấy URL cùng nguồn trong sitemap. Kiểm tra giao thức, www và đường dẫn XML.',
     )
+  const result = await scanPages({
+    start,
+    pages,
+    session,
+    policy,
+    signal,
+    emit,
+    inspect: options.inspect ?? inspectionService(body.inspect === true, signal),
+    gap: options.gap,
+  })
+  emit({ type: 'done', ...result })
+}
+
+async function scanPages({
+  start,
+  pages,
+  session,
+  policy,
+  signal,
+  emit,
+  inspect,
+  gap = 450,
+  deadline = Infinity,
+  budget = limits.pageBytes,
+}) {
   let next = 0,
     completed = 0,
     bytes = 0,
     stopped = false,
     errors = 0
-  const gap = options.gap ?? 450
   const robots = {
     text: policy.response.text,
     status: policy.response.status,
@@ -214,7 +246,7 @@ export async function scanWebsite(body, signal, emit, options = {}) {
       if (startAt > Date.now()) await delay(startAt - Date.now(), undefined, { signal })
       signal.throwIfAborted()
       if (stopped || next >= pages.length) return
-      if (bytes >= limits.pageBytes) {
+      if (bytes >= budget || Date.now() >= deadline) {
         stopped = true
         return
       }
@@ -232,7 +264,6 @@ export async function scanWebsite(body, signal, emit, options = {}) {
         }
         row = { error: explain(err) }
       }
-      if (stopped && bytes < limits.pageBytes) return
       if (row.error) errors++
       const inspection = await inspect(item.url)
       signal.throwIfAborted()
@@ -240,5 +271,65 @@ export async function scanWebsite(body, signal, emit, options = {}) {
     }
   }
   await Promise.all([run(), run()])
-  emit({ type: 'done', completed, errors, limited: completed < pages.length })
+  return { completed, errors, limited: completed < pages.length, bytes }
+}
+
+// Stateless Netlify protocol. Each invocation reads one XML file or a small
+// page batch. No cache, database, cookies, page contents or secrets in a cursor.
+export async function siteBatch(body, signal, options = {}) {
+  const start = publicUrl(body.url)
+  if (!scoped(start.href, start.origin)) throw new AuditError('URL không được chứa thông tin riêng tư.')
+  const inspect = body.inspect === true
+  if (inspect && !options.inspectionAllowed)
+    throw new AuditError('Chưa bật URL Inspection riêng cho website này. Bỏ chọn xác minh để chỉ quét HTML.')
+  const session = options.session ?? createSession(signal)
+  if (!body.phase) {
+    const limit = body.limit ?? 500
+    if (!Number.isInteger(limit) || limit < 1 || limit > limits.pages)
+      throw new AuditError('Giới hạn phải từ 1 đến 1.000 URL.')
+    const canonical = await canonicalStart(start, session)
+    return {
+      mode: 'batches',
+      url: canonical.start.href,
+      roots: mapRoots(canonical.start, canonical.policy),
+      limit,
+      inspect,
+    }
+  }
+  if (body.phase === 'map') return readMap(start, session, body.map, signal)
+  if (
+    body.phase !== 'pages' ||
+    !Array.isArray(body.urls) ||
+    !body.urls.length ||
+    body.urls.length > batchSize
+  )
+    throw new AuditError('Lô URL không hợp lệ.')
+  const pages = body.urls.map((value) => {
+    const url = scoped(value, start.origin)
+    if (!url || url !== value) throw new AuditError('Mỗi trang phải cùng nguồn với website đã chọn.')
+    return { url }
+  })
+  if (new Set(body.urls).size !== pages.length) throw new AuditError('Trùng URL trong cùng lô.')
+  const deadline = Date.now() + 18000
+  const budget =
+    Number.isSafeInteger(body.budget) && body.budget > 0
+      ? Math.min(limits.pageBytes, body.budget)
+      : limits.pageBytes
+  const policy = await session.policy(start)
+  const rows = []
+  const result = await scanPages({
+    start,
+    pages,
+    session,
+    policy,
+    signal,
+    deadline,
+    budget,
+    gap: options.gap,
+    inspect: inspectionService(inspect, signal),
+    emit: ({ row }) => rows.push(row),
+  })
+  const inspectionError = rows.find((row) => /HTTP (401|403|429)/.test(row.inspection?.error))?.inspection
+    .error
+  return { rows, bytes: result.bytes, inspectionError }
 }

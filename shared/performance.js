@@ -47,19 +47,28 @@ export function performanceCSV(rows, sample = false) {
   return '\uFEFF' + Papa.unparse({ fields: [...fields, 'RankLens US'], data }, { escapeFormulae: formula })
 }
 
-export function parsePerformance(text) {
-  if (!text?.trim()) throw new Error('Hãy nhập dữ liệu có tiêu đề cột.')
+function checkInput(text) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('Hãy nhập dữ liệu có tiêu đề cột.')
   if (
     text.length > byteLimit ||
     (text.length > byteLimit / 3 && new TextEncoder().encode(text).length > byteLimit)
   )
     throw new Error('Bảng vượt quá giới hạn 16 MB.')
+}
+
+function readTable(text) {
   const { data, errors } = Papa.parse(text.trimStart().replace(/^sep=[,;\t]\r?\n/i, ''), {
     skipEmptyLines: 'greedy',
     delimitersToGuess: [',', ';', '\t'],
     preview: rowLimit + 12,
   })
   if (errors.some((e) => e.type === 'Quotes')) throw new Error('Dấu ngoặc kép trong CSV không khớp.')
+  return data
+}
+
+export function parsePerformance(text) {
+  checkInput(text)
+  const data = readTable(text)
   const header = data
     .slice(0, 10)
     .findIndex((row) =>
@@ -68,6 +77,8 @@ export function parsePerformance(text) {
   if (header < 0) throw new Error('Cần cột Query (Top queries) hoặc Page (Top pages).')
   if (data.length - header - 1 > rowLimit) throw new Error('Mỗi kỳ nhận tối đa 50.000 dòng.')
   const headers = data[header].map(label)
+  if (isRankTable(headers))
+    throw new Error('Đây là bảng xếp hạng. Hãy nhập ở mục “Top 30 · bản lưu” thay vì Search Console.')
   const index = {}
   for (const [name, names] of Object.entries(aliases)) {
     const matches = headers.flatMap((value, i) => (names.includes(value) ? [i] : []))
@@ -234,44 +245,78 @@ export function samplePerformance() {
 // their own schema to prevent accidental comparison across data sources.
 export const serpType = 'ranklens/google-us-en-desktop/organic/v1'
 
-export function manualKeywords(words) {
-  const invalid = new Error(
-    'Nhập 1–3 từ khóa công khai, mỗi dòng tối đa 80 ký tự. Không nhập URL hoặc email.',
-  )
-  if (!Array.isArray(words) || !words.length || words.length > 3) throw invalid
-  const keywords = new Set()
-  for (const word of words) {
-    if (typeof word !== 'string' || word.length > 80 || /\p{Cc}/u.test(word)) throw invalid
-    const keyword = queryKey(word)
-    if (!keyword || keyword.length > 80 || /@|:\/\/|\bwww\.|\.[a-z]{2,}\//.test(keyword)) throw invalid
-    keywords.add(keyword)
+function isRankTable(headers) {
+  return headers.length === 3 && ['query', 'rank', 'url'].every((name) => headers.includes(name))
+}
+
+// Both formats produce the same portable v1 snapshot. No search or URL requests
+// are needed; timestamps on saved JSON are authoritative when reimported.
+export function parseSerp(text, capturedAt = new Date().toISOString()) {
+  checkInput(text)
+  if (text.trimStart().startsWith('{')) {
+    let snapshot
+    try {
+      snapshot = JSON.parse(text.trim())
+    } catch {
+      throw new Error('Không đọc được JSON. Hãy chọn bản lưu Top 30 do RankLens xuất.')
+    }
+    return readSerp(snapshot)
   }
-  return [...keywords]
+  const rows = readTable(text)
+  const headers = rows[0]?.map(label) ?? []
+  if (!isRankTable(headers)) throw new Error('Cần đúng ba cột Query,Rank,URL trong CSV hoặc TSV.')
+  if (rows.length < 2) throw new Error('Bảng Top 30 chưa có dòng dữ liệu.')
+  if (rows.length - 1 > rowLimit) throw new Error('Mỗi kỳ nhận tối đa 50.000 dòng.')
+  if (!Number.isFinite(Date.parse(capturedAt))) throw new Error('Hãy chọn thời điểm ghi nhận thứ hạng.')
+  const [q, r, u] = ['query', 'rank', 'url'].map((name) => headers.indexOf(name))
+  const queries = new Map()
+  for (let i = 1; i < rows.length; i++) {
+    const cells = rows[i]
+    if (cells.length !== 3) throw new Error(`Dòng ${i + 1}: cần đủ ba cột Query,Rank,URL.`)
+    const query = queryKey(cells[q])
+    const rank = cells[r].trim()
+    const page = cells[u]
+    if (!query) throw new Error(`Dòng ${i + 1}: thiếu từ khóa.`)
+    if (!/^\d+$/.test(rank) || +rank < 1 || +rank > 30)
+      throw new Error(`Dòng ${i + 1}: Rank phải là số nguyên từ 1 đến 30.`)
+    if (!queries.has(query)) queries.set(query, { query, items: [] })
+    queries.get(query).items.push({ rank: +rank, page })
+  }
+  const snapshot = readSerp({ type: serpType, capturedAt, results: [...queries.values()] })
+  // A normalized URL and the JSON structure can be larger than the original CSV.
+  checkInput(JSON.stringify(snapshot))
+  return snapshot
 }
 
 export function readSerp(snapshot) {
   const invalid = new Error('Bản lưu không hợp lệ. Chọn tệp JSON Top 30 Google US do RankLens xuất.')
   if (
     snapshot?.type !== serpType ||
+    typeof snapshot.capturedAt !== 'string' ||
     !Number.isFinite(Date.parse(snapshot.capturedAt)) ||
     !Array.isArray(snapshot.results) ||
-    !snapshot.results.length ||
-    snapshot.results.length > 3
+    !snapshot.results.length
   )
     throw invalid
-  const words = manualKeywords(snapshot.results.map((result) => result?.query))
-  if (words.length !== snapshot.results.length) throw invalid
-  const results = snapshot.results.map(({ items }, i) => {
-    if (!Array.isArray(items) || !items.length || items.length > 30) throw invalid
+  const queries = new Set()
+  let count = 0
+  const results = snapshot.results.map((result) => {
+    const query = typeof result?.query === 'string' && queryKey(result.query)
+    if (!query || queries.has(query) || !Array.isArray(result.items) || !result.items.length) throw invalid
+    queries.add(query)
+    count += result.items.length
+    if (count > rowLimit) throw new Error('Mỗi kỳ nhận tối đa 50.000 dòng.')
     const ranks = new Set()
-    const validated = items.map((item) => {
+    const items = result.items.map((item) => {
       const page = cleanPage(item?.page),
         rank = item?.rank
-      if (!page || !Number.isInteger(rank) || rank < 1 || rank > 30 || ranks.has(rank)) throw invalid
+      if (!page) throw new Error('Cần URL tuyệt đối http(s) hợp lệ, không chứa thông tin đăng nhập.')
+      if (!Number.isInteger(rank) || rank < 1 || rank > 30) throw invalid
+      if (ranks.has(rank)) throw new Error(`Trùng hạng ${rank} cho từ khóa “${query}”.`)
       ranks.add(rank)
       return { rank, page }
     })
-    return { query: words[i], items: validated.sort((a, b) => a.rank - b.rank) }
+    return { query, items: items.sort((a, b) => a.rank - b.rank) }
   })
   return { type: serpType, capturedAt: new Date(snapshot.capturedAt).toISOString(), results }
 }

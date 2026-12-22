@@ -13,14 +13,14 @@ import {
   analyzePerformance,
   byteLimit,
   inRank,
-  manualKeywords,
   parsePerformance,
+  parseSerp,
   performanceCSV,
-  readSerp,
   samplePerformance,
   serpMovements,
 } from '../shared/performance.js'
 import { queryKey } from '../shared/queries.js'
+import { apiFetch } from './api.js'
 import { dateTime, download, format } from './report'
 import './Performance.css'
 
@@ -34,17 +34,17 @@ const offline = () => typeof location === 'undefined' || location.protocol === '
 const display = (field, n) => (field === 'ctr' && n != null ? `${format(n * 100, 2)}%` : format(n, 2))
 const day = () => new Date().toISOString().slice(0, 10)
 
-async function request(endpoint, payload) {
+async function requestPerformance() {
   let data
   try {
-    const response = await fetch(`/api/${endpoint}`, {
+    const response = await apiFetch('/api/search-analytics', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, confirm: true }),
+      body: JSON.stringify({ confirm: true }),
       signal: AbortSignal.timeout(45000),
     })
     data = await response.json()
-    if (!response.ok && !data?.error) throw new Error()
+    if (!data?.error && (!response.ok || !data?.current?.rows)) throw new Error()
   } catch {
     throw new Error('Không nhận được phản hồi. Kiểm tra máy chủ riêng và hạn mức trước khi thử lại.')
   }
@@ -74,20 +74,28 @@ function FileButton({ children, accept, choose, disabled }) {
   )
 }
 
-function Period({ title, value, change, busy }) {
+function Period({ title, value, change, busy, snapshot = false, children }) {
   return (
     <div className="pf-period">
       <div className="row spread">
         <b>{title}</b>
-        <FileButton accept=".csv,.tsv,.txt" disabled={busy} choose={change}>
-          Chọn tệp
+        <FileButton
+          accept={snapshot ? '.csv,.tsv,.txt,.json' : '.csv,.tsv,.txt'}
+          disabled={busy}
+          choose={change}
+        >
+          Chọn tệp<span className="sr-only"> {title}</span>
         </FileButton>
       </div>
       {typeof value === 'string' ? (
         <textarea
           rows="4"
           aria-label={title}
-          placeholder={'Dán CSV hoặc TSV ở đây…\nQuery,Page,Clicks,Impressions,CTR,Position'}
+          placeholder={
+            snapshot
+              ? 'Query,Rank,URL\nhiking boots,1,https://example.org/boots'
+              : 'Dán CSV hoặc TSV ở đây…\nQuery,Page,Clicks,Impressions,CTR,Position'
+          }
           disabled={busy}
           value={value}
           spellCheck={false}
@@ -101,13 +109,18 @@ function Period({ title, value, change, busy }) {
           </button>
         </div>
       )}
+      {children}
     </div>
   )
 }
 
+async function localText(input) {
+  if (input.size > byteLimit) throw new Error('Tệp vượt quá 16 MB. Hãy chia thành bảng nhỏ hơn.')
+  return typeof input === 'string' ? input : input.text()
+}
+
 async function localPeriod(input) {
-  if (input.size > byteLimit) throw new Error('Tệp vượt quá 16 MB. Hãy xuất khoảng thời gian ngắn hơn.')
-  return parsePerformance(typeof input === 'string' ? input : await input.text())
+  return parsePerformance(await localText(input))
 }
 
 function ImportPeriods({ draft, setDraft, run, busy, apply }) {
@@ -154,7 +167,7 @@ function ImportPeriods({ draft, setDraft, run, busy, apply }) {
       </div>
       {!offline() && (
         <details className="pf-connect">
-          <summary>Đọc trực tiếp từ Google Search Console</summary>
+          <summary>Kết nối riêng với Google Search Console · miễn phí</summary>
           <p>
             Chỉ dùng trên máy chủ riêng đã bật báo cáo. Lấy Query × Page tại Mỹ trong 28 ngày kết thúc cách
             đây 3 ngày và 28 ngày liền trước (giờ Thái Bình Dương).
@@ -173,7 +186,7 @@ function ImportPeriods({ draft, setDraft, run, busy, apply }) {
             disabled={!consent || busy}
             onClick={() => {
               setConsent(false)
-              run(async () => apply(await request('search-analytics', {}), 'Google Search Console'))
+              run(async () => apply(await requestPerformance(), 'Google Search Console'))
             }}
           >
             Tải hai kỳ từ Google
@@ -286,7 +299,7 @@ function PerformanceRow({ row, compared, collision, page }) {
   )
 }
 
-function RankFilter({ value, change, compared, live = false }) {
+function RankFilter({ value, change, compared, snapshot = false }) {
   return (
     <select aria-label="Lọc thứ hạng" value={value} onChange={(e) => change(e.target.value)}>
       <option value="">Tất cả vị trí</option>
@@ -299,7 +312,7 @@ function RankFilter({ value, change, compared, live = false }) {
         <>
           <option value="up">Tăng hạng</option>
           <option value="down">Giảm hạng</option>
-          {!live && <option value="lost">Rời Top 30</option>}
+          {!snapshot && <option value="lost">Rời Top 30</option>}
           <option value="missing">Không thấy kỳ này</option>
         </>
       )}
@@ -310,7 +323,7 @@ function RankFilter({ value, change, compared, live = false }) {
 const tabs = [
   ['queries', 'Từ khóa'],
   ['pages', 'Trang'],
-  ['top', 'Top 30'],
+  ['top', 'Top 30 · vị trí TB'],
   ['collisions', 'Ăn thịt từ khóa'],
   ['declines', 'Nội dung giảm'],
   ['emerging', 'Từ khóa đang lên'],
@@ -534,7 +547,7 @@ function SerpTable({ current, previous }) {
     <section className="panel pf-results">
       <div className="pf-controls row">
         <select
-          aria-label="Từ khóa đã đo"
+          aria-label="Từ khóa trong bản lưu"
           value={selected}
           onChange={(e) => {
             select(+e.target.value)
@@ -554,10 +567,10 @@ function SerpTable({ current, previous }) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <RankFilter compared={compared} value={range} change={setRange} live />
+        <RankFilter compared={compared} value={range} change={setRange} snapshot />
       </div>
       <p className="pf-caption">
-        {result.items.length}/30 kết quả tự nhiên trả về · Gộp URL trùng theo thứ hạng tốt nhất. Vắng mặt
+        {result.items.length}/30 kết quả tự nhiên đã nhập · Gộp URL trùng theo thứ hạng tốt nhất. Vắng mặt
         không nhất thiết là mất hạng.
       </p>
       {previous && !compared && <p className="pf-caption">Bản lưu trước chưa có từ khóa này.</p>}
@@ -605,113 +618,136 @@ function SerpTable({ current, previous }) {
   )
 }
 
-function Serp({ snapshots, setSnapshots, words, setWords, run, busy }) {
-  const [consent, setConsent] = useState(false)
-  const { current, previous, failed } = snapshots
-  function add(id, snapshot, failures = 0) {
-    const next = { ...snapshots, [id]: snapshot, failed: id === 'current' ? failures : failed }
-    if (next.current && next.previous && next.current.capturedAt <= next.previous.capturedAt)
-      throw new Error('Kỳ trước phải được đo sớm hơn kỳ này. Hãy kiểm tra hai bản lưu.')
-    setSnapshots(next)
-  }
-  function restore(id, file) {
+const snapshotPeriods = [
+  ['current', 'Kỳ này'],
+  ['previous', 'Kỳ trước'],
+]
+
+function SnapshotPeriod({ id, title, saved, remove, draft, setDraft, busy }) {
+  const current = id === 'current'
+  if (saved)
+    return (
+      <div className="pf-period">
+        <b>{title}</b>
+        <div className="row spread pf-file" role="status">
+          <span>
+            {format(saved.results.length)} từ khóa · {dateTime(saved.capturedAt)}
+          </span>
+          <button
+            className="icon-btn"
+            disabled={busy}
+            aria-label={`Bỏ bản lưu ${title.toLowerCase()}`}
+            onClick={remove}
+          >
+            <X size={16} />
+          </button>
+        </div>
+        {current && (
+          <button
+            className="btn pf-end"
+            onClick={() =>
+              download(
+                JSON.stringify(saved),
+                `ranklens-top30-us-${saved.capturedAt.slice(0, 10)}.json`,
+                'application/json',
+              )
+            }
+          >
+            <Download size={15} />
+            Lưu JSON kỳ này
+          </button>
+        )}
+      </div>
+    )
+  const value = draft[id]
+  const json = typeof value === 'string' ? value.trimStart().startsWith('{') : /\.json$/i.test(value.name)
+  const timeKey = `${id}At`
+  return (
+    <Period
+      snapshot
+      title={current ? title : `${title} · tùy chọn`}
+      value={value}
+      change={(input) => setDraft({ ...draft, [id]: input })}
+      busy={busy}
+    >
+      {!json && (
+        <label className="pf-timestamp">
+          Thời điểm ghi nhận {title.toLowerCase()}
+          <input
+            className="input"
+            type="datetime-local"
+            disabled={busy}
+            value={draft[timeKey] || ''}
+            onChange={(e) => setDraft({ ...draft, [timeKey]: e.target.value })}
+          />
+          <small>
+            {current ? 'Để trống để dùng thời điểm nhập bảng.' : 'Cần chọn nếu nhập CSV/TSV kỳ trước.'}
+          </small>
+        </label>
+      )}
+    </Period>
+  )
+}
+
+function Serp({ snapshots, setSnapshots, draft, setDraft, run, busy }) {
+  const { current, previous } = snapshots
+  const submit = () =>
     run(async () => {
-      if (file.size > 1024 * 1024) throw new Error('Bản lưu Top 30 vượt quá 1 MB.')
-      let snapshot
-      try {
-        snapshot = JSON.parse(await file.text())
-      } catch {
-        throw new Error('Cần bản lưu Top 30 định dạng JSON.')
+      const next = { ...snapshots }
+      for (const [id, title] of snapshotPeriods) {
+        if (!draft[id]) continue
+        const timestamp = draft[`${id}At`] || (id === 'current' ? undefined : '')
+        try {
+          next[id] = parseSerp(await localText(draft[id]), timestamp)
+        } catch (err) {
+          throw new Error(`${title}: ${err.message}`)
+        }
       }
-      add(id, readSerp(snapshot))
+      if (next.previous && next.current.capturedAt <= next.previous.capturedAt)
+        throw new Error('Kỳ trước phải được ghi nhận sớm hơn kỳ này. Hãy kiểm tra hai mốc thời gian.')
+      setSnapshots(next)
+      setDraft(emptyDraft)
     })
-  }
-  const lookup = () => {
-    setConsent(false)
-    run(async () => {
-      const keywords = manualKeywords(
-        words
-          .split(/\r?\n/)
-          .map((word) => word.trim())
-          .filter(Boolean),
-      )
-      const data = await request('serp', { keywords })
-      add('current', readSerp(data.snapshot), data.failed)
-    })
-  }
   return (
     <>
       <section className="panel pf-form">
-        <h2>Top 30 Google · Mỹ</h2>
+        <h2>Nhập bảng xếp hạng Top 30 Google · Mỹ</h2>
         <p>
-          Vị trí tự nhiên tại thời điểm đo trên google.com · tiếng Anh · máy tính. Không dùng vị trí trung
-          bình của Search Console.
+          Dán hoặc chọn tệp CSV/TSV có ba cột <b>Query,Rank,URL</b>. Mỗi dòng là một kết quả tự nhiên
+          từ hạng 1 đến 30 trên Google Mỹ · tiếng Anh · máy tính.
         </p>
-        {!offline() && (
-          <div className="pf-grid">
-            <label>
-              <b>Từ khóa công khai</b>
-              <textarea
-                value={words}
-                rows="3"
-                spellCheck={false}
-                disabled={busy}
-                placeholder="Mỗi dòng một từ khóa, tối đa 3 dòng"
-                onChange={(e) => {
-                  setWords(e.target.value)
-                  setConsent(false)
-                }}
-              />
-            </label>
-            <div className="pf-consent">
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  disabled={busy}
-                  onChange={(e) => setConsent(e.target.checked)}
-                />
-                Tôi đồng ý gửi riêng các từ khóa tự nhập đến DataForSEO và chịu phí cho từng từ khóa. Không
-                gửi tệp, URL hoặc dữ liệu GSC.
-              </label>
-              <button className="btn primary" disabled={!consent || busy || !words.trim()} onClick={lookup}>
-                Tra cứu có tính phí
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="row pf-end">
-          {['current', 'previous'].map((id) => (
-            <FileButton key={id} accept=".json" disabled={busy} choose={(file) => restore(id, file)}>
-              Nhập JSON kỳ {id === 'current' ? 'này' : 'trước'}
-            </FileButton>
+        <p>
+          Có thể mở lại bản lưu JSON của RankLens để so sánh. Không dùng vị trí trung bình từ Search Console.
+        </p>
+        <div className="pf-grid">
+          {snapshotPeriods.map(([id, title]) => (
+            <SnapshotPeriod
+              key={id}
+              id={id}
+              title={title}
+              saved={snapshots[id]}
+              remove={() => setSnapshots({ ...snapshots, [id]: null })}
+              draft={draft}
+              setDraft={setDraft}
+              busy={busy}
+            />
           ))}
-          {current && (
+        </div>
+        <div className="row spread pf-end">
+          <small className="row">
+            <ShieldCheck size={16} />
+            Chỉ xử lý trong trình duyệt · UTF-8 · tối đa 16 MB và 50.000 dòng mỗi kỳ.
+          </small>
+          {(!current || !previous) && (
             <button
-              className="btn"
-              onClick={() =>
-                download(
-                  JSON.stringify(current),
-                  `ranklens-top30-us-${current.capturedAt.slice(0, 10)}.json`,
-                  'application/json',
-                )
-              }
+              className="btn primary"
+              disabled={busy || (!current && !draft.current) || (!draft.current && !draft.previous)}
+              onClick={submit}
             >
-              <Download size={15} />
-              Lưu JSON kỳ này
+              {current || previous || draft.previous ? 'So sánh hai kỳ' : 'Xem Top 30'} <ArrowRight size={15} />
             </button>
           )}
         </div>
-        <p>
-          {current ? `Kỳ này: ${dateTime(current.capturedAt)}. ` : ''}
-          {previous ? `Kỳ trước: ${dateTime(previous.capturedAt)}. ` : ''}
-          Dùng bản lưu JSON để so sánh cùng truy vấn ở hai thời điểm. Việc nhập tệp không gọi API.
-        </p>
-        {!!failed && (
-          <p className="pf-warn">
-            Không có kết quả cho {failed} từ khóa. Kiểm tra chi phí trước khi thử lại.
-          </p>
-        )}
       </section>
       {current && (
         <SerpTable key={current.capturedAt + previous?.capturedAt} current={current} previous={previous} />
@@ -723,11 +759,11 @@ function Serp({ snapshots, setSnapshots, words, setWords, run, busy }) {
 const emptyDraft = { current: '', previous: '' }
 
 export function Performance({ visible, onRows }) {
-  const [live, setLive] = useState(false)
+  const [top30, setTop30] = useState(false)
   const [report, setReport] = useState(null)
   const [draft, setDraft] = useState(emptyDraft)
   const [snapshots, setSnapshots] = useState({})
-  const [words, setWords] = useState('')
+  const [rankDraft, setRankDraft] = useState(emptyDraft)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!visible) return null
@@ -753,8 +789,8 @@ export function Performance({ visible, onRows }) {
   }
   function clear() {
     setError('')
-    if (live) {
-      setWords('')
+    if (top30) {
+      setRankDraft(emptyDraft)
       setSnapshots({})
     } else {
       setReport(null)
@@ -762,8 +798,8 @@ export function Performance({ visible, onRows }) {
       onRows?.([])
     }
   }
-  const hasData = live
-    ? words || snapshots.current || snapshots.previous
+  const hasData = top30
+    ? snapshots.current || snapshots.previous || Object.values(rankDraft).some(Boolean)
     : report || draft.current || draft.previous
   return (
     <div className="pf">
@@ -772,7 +808,7 @@ export function Performance({ visible, onRows }) {
           <h1>Hiệu suất Google</h1>
           <p>Theo dõi thứ hạng tại Mỹ, tìm trang giảm lượt nhấp và truy vấn cạnh tranh.</p>
         </div>
-        {!live && !hasData && (
+        {!top30 && !hasData && (
           <button
             className="btn"
             disabled={busy}
@@ -784,16 +820,16 @@ export function Performance({ visible, onRows }) {
         {hasData && (
           <button className="btn" disabled={busy} onClick={clear}>
             <X size={16} />
-            Xóa dữ liệu {live ? 'Top 30' : 'GSC'}
+            Xóa dữ liệu {top30 ? 'Top 30' : 'GSC'}
           </button>
         )}
       </div>
       <div className="pf-source row" role="group" aria-label="Nguồn hiệu suất">
         <button
           disabled={busy}
-          aria-pressed={!live}
+          aria-pressed={!top30}
           onClick={() => {
-            setLive(false)
+            setTop30(false)
             setError('')
           }}
         >
@@ -801,13 +837,13 @@ export function Performance({ visible, onRows }) {
         </button>
         <button
           disabled={busy}
-          aria-pressed={live}
+          aria-pressed={top30}
           onClick={() => {
-            setLive(true)
+            setTop30(true)
             setError('')
           }}
         >
-          Top 30 trực tiếp
+          Top 30 · bản lưu
         </button>
       </div>
       {busy && (
@@ -821,8 +857,8 @@ export function Performance({ visible, onRows }) {
           {error}
         </p>
       )}
-      {live ? (
-        <Serp {...{ snapshots, setSnapshots, words, setWords, busy, run }} />
+      {top30 ? (
+        <Serp {...{ snapshots, setSnapshots, busy, run }} draft={rankDraft} setDraft={setRankDraft} />
       ) : report ? (
         <Report
           report={report}

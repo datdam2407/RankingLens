@@ -103,11 +103,11 @@ export async function scanSites(rows, request, signal, progress = () => {}) {
   return results
 }
 
-const gates = new Set(['web-risk', 'http-status', 'html-size', 'robots-google', 'indexability', 'canonical'])
+const gates = new Set(['unsafe', 'http-status', 'html-size', 'robots-google', 'indexability', 'canonical'])
 function capped(checks, full) {
   const failed = new Set(full.filter((c) => c.status === 'fail' && gates.has(c.id)).map((c) => c.id))
   return scoreChecks(checks, {
-    unsafe: failed.has('web-risk'),
+    unsafe: failed.has('unsafe'),
     noindex: failed.has('indexability'),
     robotsBlocked: failed.has('robots-google'),
     canonicalMismatch: failed.has('canonical'),
