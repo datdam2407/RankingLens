@@ -10,6 +10,7 @@ import robotsParser from 'robots-parser'
 import { excessiveRules } from './analysis/crawl.js'
 
 export class AuditError extends Error {}
+export class ChallengeError extends AuditError {}
 const invalid = () =>
   new AuditError(
     'Hãy nhập URL công khai dùng HTTP hoặc HTTPS, không kèm thông tin đăng nhập hay cổng tùy chỉnh.',
@@ -219,7 +220,7 @@ export function createSession(signal) {
       deadline.throwIfAborted()
       const res = await request(url, { limit, signal: deadline, gpc, mobile })
       if (challenge(res))
-        throw new AuditError(
+        throw new ChallengeError(
           'Trang yêu cầu xác minh người truy cập. RankLens đã dừng kiểm tra và không vượt qua bước xác minh.',
         )
       if (![301, 302, 303, 307, 308].includes(res.status) || !res.headers.location) {

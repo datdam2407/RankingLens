@@ -274,3 +274,6 @@ export function keywordCSV(groups, url) {
   const formula = /^[\s\p{Cc}\p{Cf}]*[=+@\-＝＋＠－]|^[\t\r\n]/u
   return '\uFEFF' + Papa.unparse({ fields, data: rows }, { escapeFormulae: formula, newline: '\r\n' })
 }
+
+// Keep market filters, numeric conversion and weighted aggregation consistent across reports.
+export { label, columns, usMarkets, number, pageRef, metrics }

@@ -1,0 +1,297 @@
+.pf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  --pf-space: clamp(16px, 2.4vw, 28px);
+}
+.pf .row:not(label) {
+  flex-wrap: wrap;
+}
+.pf-head {
+  color: white;
+  background: radial-gradient(ellipse at right top, #18715c, transparent 66%), #063e35;
+  border-radius: 17px;
+  padding: 28px 32px;
+}
+.pf-head h1 {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+.pf-head p {
+  color: #d5eee8;
+  margin-top: 6px;
+}
+.pf-head .btn {
+  color: white;
+  border-color: #ffffff40;
+  background: #ffffff12;
+}
+.pf-head .btn:hover {
+  color: white;
+  background: #ffffff25;
+}
+.pf-source {
+  gap: 4px;
+}
+.pf-source button {
+  border-radius: 9px;
+  padding: 9px 15px;
+  font-size: 14px;
+  color: var(--text);
+}
+.pf-source button:hover,
+.pf-tabs button:hover,
+.pf-item:hover {
+  color: var(--green);
+}
+.pf-source button[aria-pressed='true'] {
+  color: var(--green);
+  font-weight: 650;
+  background: var(--mint);
+}
+.pf-form,
+.pf-report {
+  padding: var(--pf-space);
+}
+.pf-form p,
+.pf-report p,
+.pf-caption,
+.pf-hint,
+.pf-empty {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.pf-form p,
+.pf-report p {
+  margin-top: 6px;
+}
+.pf-form p b,
+.pf-summary {
+  color: var(--ink);
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin: 23px 0 16px;
+}
+.pf-period,
+.pf-grid > label {
+  min-width: 0;
+}
+.pf-period .btn {
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.pf-file,
+.pf textarea {
+  font-size: 13px;
+  line-height: 1.65;
+  margin-top: 10px;
+  background-color: var(--quiet);
+}
+.pf-file {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.pf-end,
+.pf-connect {
+  margin-top: 18px;
+}
+.pf-end small svg {
+  color: var(--green);
+}
+.pf-connect {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.pf-connect summary {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pf label.row {
+  font-size: 13px;
+  color: var(--text);
+  align-items: flex-start;
+  margin: 12px 0;
+}
+.pf input[type='checkbox'] {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--green);
+}
+.pf-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  border-block: 1px solid var(--line);
+  margin: 18px 0 14px;
+  padding: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
+.pf-summary span {
+  display: block;
+  font-size: clamp(20px, 2vw, 27px);
+  letter-spacing: -0.04em;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.pf-summary strong,
+.pf-results strong {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.pf .pf-warn {
+  color: var(--warn);
+}
+.pf .pf-up {
+  color: var(--green);
+}
+.pf .pf-down {
+  color: var(--fail);
+}
+.pf-results {
+  overflow: hidden;
+}
+.pf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  padding: 0 var(--pf-space);
+  border-bottom: 1px solid var(--line);
+}
+.pf-tabs button {
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding: 15px 0 13px;
+}
+.pf-tabs button[aria-pressed='true'] {
+  color: var(--green);
+  border-color: currentColor;
+}
+.pf-tabs button:focus-visible {
+  outline-offset: -1px;
+}
+.pf-controls {
+  gap: 12px;
+  color: var(--text);
+  font-size: 13px;
+  padding: 18px var(--pf-space) 0;
+}
+.pf-controls input,
+.pf-controls select {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 8px 12px;
+  border-radius: 9px;
+  min-height: 40px;
+}
+.pf-controls input {
+  flex: 1 1 200px;
+  max-width: 450px;
+  margin-right: auto;
+}
+.pf-caption {
+  margin: 8px var(--pf-space) 14px;
+}
+.pf-results td,
+.pf-results th {
+  padding: 13px 15px;
+}
+.pf-results td:first-child,
+.pf-results th:first-child {
+  padding-left: var(--pf-space);
+  min-width: 225px;
+}
+.pf-results td:last-child,
+.pf-results th:last-child {
+  padding-right: var(--pf-space);
+  text-align: left;
+}
+.pf-results td small {
+  display: block;
+  margin-top: 3px;
+}
+.pf-results tbody tr:hover {
+  background: var(--quiet);
+}
+.pf-item {
+  text-align: left;
+  max-width: 100%;
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.pf-item b {
+  min-width: 0;
+  font-weight: 620;
+}
+.pf-advice {
+  color: var(--text);
+  white-space: normal;
+  width: 23%;
+  min-width: 200px;
+  font-size: 12px;
+}
+.pf-detail {
+  background: var(--quiet);
+  color: var(--text);
+}
+.pf-results .pf-detail td:first-child {
+  padding-left: calc(var(--pf-space) + 20px);
+}
+.pf-results .pf-end {
+  margin: 0;
+  padding: 14px var(--pf-space);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pf-empty {
+  text-align: center;
+  padding: 36px var(--pf-space);
+}
+.pf-hint {
+  text-align: center;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-head {
+    padding: 22px var(--pf-space);
+    gap: 16px;
+  }
+  .pf-head h1 {
+    font-size: 24px;
+  }
+  .pf-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf-tabs {
+    column-gap: 16px;
+  }
+  .pf-tabs button {
+    font-size: 13px;
+    padding-block: 12px 10px;
+  }
+  .pf-source button {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .pf-controls input {
+    max-width: none;
+  }
+  .pf-results th,
+  .pf-results td {
+    padding: 11px;
+  }
+}

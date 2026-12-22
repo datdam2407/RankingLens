@@ -1,0 +1,395 @@
+.site-audit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.sa-setup {
+  overflow: hidden;
+}
+.sa-heading {
+  padding: 25px 28px;
+  background: radial-gradient(ellipse at right top, #18715c, transparent 66%), #063e35;
+  color: #fff;
+  flex-wrap: wrap;
+}
+.sa-heading h1 {
+  font-size: 27px;
+}
+.sa-heading p {
+  font-size: 14px;
+  margin-top: 6px;
+  color: #d5eee8;
+}
+.sa-heading .btn {
+  color: #fff;
+  background: #ffffff12;
+  border-color: #ffffff40;
+}
+.sa-heading .btn:hover {
+  color: white;
+  background: #ffffff25;
+}
+.sa-setup form {
+  padding: 20px 26px;
+}
+.sa-options {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.sa-options > div {
+  gap: 4px;
+}
+.sa-options button {
+  padding: 9px 13px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sa-options button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--green);
+}
+.sa-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sa-options input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+}
+.sa-start :is(input, select) {
+  border: 1px solid var(--line);
+  font-size: 14px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--quiet);
+  min-width: 0;
+}
+.sa-start input {
+  flex: 1;
+  font-size: 15px;
+}
+.sa-start .btn {
+  min-height: 46px;
+  font-size: 14px;
+  padding-inline: 23px;
+}
+.site-audit .file-field {
+  margin-top: 14px;
+}
+.sa-tip {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  line-height: 1.65;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.sa-setup .sa-tip {
+  margin-top: 15px;
+  flex-wrap: nowrap;
+}
+.sa-tip > svg {
+  margin-top: 2px;
+}
+.sa-tip .text-btn {
+  font-size: 12px;
+}
+.sa-start-help {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 22px 26px;
+}
+.sa-start-help svg {
+  color: var(--green);
+}
+.sa-start-help p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sa-progress {
+  flex-wrap: wrap;
+}
+.sa-progress h2 {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.sa-progress div {
+  min-width: 0;
+}
+.sa-progress p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.site-audit progress {
+  width: 100%;
+  accent-color: var(--pass);
+  height: 10px;
+}
+.sa-warning {
+  font-size: 13px;
+  color: var(--warn);
+  background: var(--warn-bg);
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.sa-stat {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  overflow: hidden;
+}
+.sa-stat button {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.sa-stat button + button {
+  border-left: 1px solid var(--line);
+}
+.sa-stat b {
+  font-size: 26px;
+  font-weight: 680;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.sa-stat button[aria-pressed='true'],
+.sa-stat button:hover {
+  background: var(--mint);
+  color: var(--green);
+}
+.sa-stat button[aria-pressed='true'] b {
+  color: var(--green);
+}
+.sa-tabs {
+  display: flex;
+  gap: 23px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--rule);
+  padding: 0 22px;
+  scrollbar-width: thin;
+}
+.sa-tabs button {
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  padding: 17px 0;
+}
+.sa-tabs button[aria-pressed='true'] {
+  color: var(--green);
+  border-bottom-color: var(--green);
+  font-weight: 640;
+}
+.sa-tabs span {
+  background: var(--quiet);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.sa-controls {
+  padding: 17px 20px 10px;
+  flex-wrap: wrap;
+}
+.sa-controls .search-box {
+  flex: 1;
+  min-width: 140px;
+}
+.sa-controls .search-box input {
+  width: 100%;
+}
+.sa-controls select {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.sa-controls .text-btn {
+  margin-left: 6px;
+}
+.sa-report .sa-tip {
+  padding: 3px 20px 15px;
+}
+.sa-report table {
+  color: var(--text);
+}
+.sa-report :is(td, th) {
+  padding: 12px 17px;
+  text-align: left;
+}
+.sa-report td {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 100px;
+  max-width: 300px;
+}
+.sa-report td:first-child {
+  min-width: 215px;
+}
+.sa-report td:last-child {
+  min-width: 160px;
+}
+.sa-report small {
+  display: block;
+  margin-top: 5px;
+}
+.sa-report .sa-more {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  font-weight: 480;
+  font-size: 12px;
+}
+.sa-report .sa-more:hover {
+  color: var(--green);
+}
+.sa-url {
+  font-weight: 580;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+  color: var(--green);
+  max-width: 100%;
+  display: flex;
+}
+.sa-url:hover {
+  text-decoration: underline;
+}
+.sa-good {
+  color: var(--green);
+}
+.sa-bad {
+  color: var(--fail);
+}
+.sa-pages {
+  padding: 14px 20px;
+  color: var(--muted);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.sa-pages .btn {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.sa-detail .sa-url {
+  margin-top: 10px;
+}
+@media (max-width: 800px) {
+  .sa-stat button {
+    padding: 14px;
+    font-size: 12px;
+  }
+  .sa-stat b {
+    font-size: 22px;
+  }
+  .sa-start {
+    flex-wrap: wrap;
+  }
+  .sa-start input {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+  .sa-start select {
+    flex: 1;
+  }
+  .sa-setup form,
+  .sa-heading,
+  .sa-start-help {
+    padding: 18px;
+  }
+  .sa-tabs {
+    padding-inline: 16px;
+    gap: 16px;
+  }
+  .sa-controls {
+    padding: 14px;
+  }
+  .sa-controls .search-box {
+    flex-basis: 100%;
+  }
+  .sa-controls select {
+    flex: 1;
+  }
+  .sa-report .sa-tip {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .sa-heading h1 {
+    font-size: 23px;
+  }
+  .site-audit {
+    gap: 14px;
+  }
+  .sa-heading p,
+  .sa-start :is(input, select) {
+    font-size: 13px;
+  }
+  .sa-start input {
+    font-size: 16px;
+  }
+  .sa-options button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .sa-start .btn {
+    padding-inline: 13px;
+  }
+  .sa-stat {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sa-stat button {
+    gap: 4px;
+    padding: 12px;
+    font-size: 12px;
+  }
+  .sa-stat button:last-child {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sa-stat button + button {
+    border: 0;
+  }
+  .sa-controls .btn {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .sa-report td,
+  .sa-report th {
+    padding: 11px 13px;
+  }
+  .sa-pages {
+    padding: 12px;
+  }
+  .sa-controls .text-btn {
+    margin-left: 0;
+  }
+  .sa-pages .row {
+    gap: 5px;
+  }
+  .sa-progress h2 {
+    font-size: 16px;
+  }
+  .sa-start-help {
+    gap: 10px;
+  }
+  .sa-options > div {
+    flex-wrap: wrap;
+  }
+}

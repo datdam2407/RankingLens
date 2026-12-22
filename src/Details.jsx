@@ -290,10 +290,22 @@ export function Guide({ open }) {
         Không có noindex không đồng nghĩa Google đã lập chỉ mục. Dùng URL Inspection của Search Console để xác
         nhận.
       </p>
-      <h4>Đối chiếu từ khóa tại Mỹ</h4>
+      <h4>Sitemap và trạng thái index</h4>
       <p>
-        Mở Từ khóa để xem các nhóm tiếng Anh. Nhập CSV đã lọc theo thị trường Mỹ để xếp truy vấn theo lượt
-        nhấp và tìm cơ hội ở vị trí 5–20. Mức ưu tiên nội dung không phải lượng tìm kiếm.
+        Mở Sitemap, nhập địa chỉ chuẩn của website hoặc tệp XML. Các URL được nhóm theo tiêu đề, H1, mô tả và
+        chủ đề. Chỉ chọn xác minh qua Google khi có quyền sử dụng Search Console. Mở “Ví dụ 200 URL” để thử mà
+        không quét mạng.
+      </p>
+      <h4>Tra từ khóa và theo dõi Top 30</h4>
+      <p>
+        Trong Tra từ khóa, nhập bảng US từ các công cụ SEO hoặc tạo gợi ý cục bộ. KD SEO khác với cạnh tranh
+        quảng cáo. Mở GSC &amp; Top 30 để so hai kỳ dữ liệu, xem trang giảm nhấp và cụm truy vấn cạnh tranh.
+        Dữ liệu Query × Page kỳ này được ghép theo URL trên tab Sitemap. Vị trí trung bình GSC không phải thứ
+        hạng trực tiếp.
+      </p>
+      <p>
+        Để đối chiếu từ khóa riêng cho URL đang kiểm tra, chọn Xem tất cả tại phần Gợi ý từ khóa hoặc dùng nút
+        bên dưới.
       </p>
       <button className="text-btn" onClick={() => open('import')}>
         Nhập dữ liệu từ khóa <ArrowRight size={15} />

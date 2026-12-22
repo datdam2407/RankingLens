@@ -50,3 +50,15 @@ credentials*.json
 .auth/
 playwright-report/
 test-results/
+
+# Keep crawl files, XML sitemaps and saved snapshots out of Git.
+*.xml
+*.xml.gz
+*.ndjson
+snapshots/
+imports/
+*.tsv.gz
+*.csv.gz
+ranklens-*.json
+search-console-*.json
+*.xlsx

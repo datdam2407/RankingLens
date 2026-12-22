@@ -1,0 +1,112 @@
+/* Keep workspaces distinct from file actions. On mobile the utility icons stay
+   on the brand row, leaving the full width for the main tools. */
+.masthead > .wrap {
+  gap: clamp(18px, 3vw, 46px);
+}
+.masthead nav {
+  gap: clamp(14px, 2vw, 28px);
+}
+.masthead nav button {
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.masthead .utilities {
+  gap: 4px;
+}
+.masthead .utilities .icon-btn {
+  margin: 0;
+}
+.masthead .utilities .guide-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--text);
+  gap: 0;
+}
+.masthead .utilities .guide-btn span,
+.masthead .utilities .guide-btn::after {
+  display: none;
+}
+.masthead .utilities .guide-btn:hover {
+  background: var(--quiet);
+  color: var(--green);
+}
+@media (max-width: 1060px) {
+  .masthead nav button > svg {
+    display: none;
+  }
+  .masthead > .wrap {
+    gap: 24px;
+  }
+  .masthead .brand {
+    font-size: 22px;
+  }
+  .masthead nav button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 875px) {
+  .masthead > .wrap {
+    flex-wrap: wrap;
+    padding-top: 10px;
+    gap: 0;
+    height: auto;
+  }
+  .masthead nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    height: 47px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .masthead nav button > svg {
+    display: block;
+  }
+}
+@media (max-width: 675px) {
+  .masthead nav button > svg {
+    display: none;
+  }
+  .masthead nav button {
+    font-size: 12.5px;
+  }
+  .masthead nav {
+    gap: 12px;
+  }
+  .masthead nav button[aria-current]::after {
+    bottom: 0;
+  }
+  .masthead .utilities {
+    gap: 1px;
+  }
+}
+@media (max-width: 480px) {
+  .masthead .brand {
+    font-size: 21px;
+  }
+  .masthead nav {
+    gap: 16px;
+  }
+  .masthead nav button {
+    font-size: 12px;
+  }
+  .masthead > .wrap {
+    width: calc(100% - 24px);
+  }
+}
+@media (max-width: 360px) {
+  .masthead .utilities .icon-btn,
+  .masthead .utilities .guide-btn {
+    width: 30px;
+  }
+  .masthead .brand {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 540px) {
+  .masthead nav {height: 62px; gap: 4px; padding-top: 2px}
+  .masthead nav button {font-size: 11px; flex-direction: column; gap: 5px; padding: 0 2px}
+  .masthead nav button > svg {display: block; width: 17px; height: 17px}
+}

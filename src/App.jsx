@@ -9,6 +9,8 @@ import {
   FileUp,
   History,
   KeyRound,
+  Network,
+  ChartNoAxesCombined,
   Moon,
   ScanLine,
   Scale,
@@ -21,6 +23,9 @@ import {
 } from 'lucide-react'
 import { Banner } from './Banner'
 import { Compare } from './Compare'
+import { SiteAudit } from './SiteAudit'
+import { Research } from './Research'
+import { Performance } from './Performance'
 import { Dashboard } from './Dashboard'
 import { Keywords, ImportCSV, KeywordDetail } from './Keywords'
 import { Dialog, Scoring, Technical, Guide, HTMLUpload, HistoryList, Printable } from './Details'
@@ -29,6 +34,7 @@ import { example } from './example'
 import { requestReport } from './analyze'
 import { sourceLabels, exportReport } from './report'
 import './App.css'
+import './Navigation.css'
 
 function Header({ page, navigate, open }) {
   const [dark, setDark] = useState(false)
@@ -40,31 +46,35 @@ function Header({ page, navigate, open }) {
           RankLens
         </button>
         <nav aria-label="Điều hướng chính">
-          <button aria-current={page === 'audit' ? 'page' : undefined} onClick={() => navigate('audit')}>
-            <ScanLine />
-            Kiểm tra SEO
-          </button>
-          <button aria-current={page === 'compare' ? 'page' : undefined} onClick={() => navigate('compare')}>
-            <Scale />
-            So sánh
-          </button>
-          <button
-            aria-current={page === 'keywords' ? 'page' : undefined}
-            onClick={() => navigate('keywords')}
-          >
-            <KeyRound />
-            Từ khóa
-          </button>
-          <button onClick={() => open('history')}>
-            <History />
-            Lịch sử
-          </button>
-          <button className="nav-html" onClick={() => open('upload')}>
-            <FileUp />
-            Nhập HTML
-          </button>
+          {[
+            ['audit', 'Kiểm tra SEO', ScanLine],
+            ['compare', 'So sánh', Scale],
+            ['sitemap', 'Sitemap', Network],
+            ['research', 'Tra từ khóa', KeyRound],
+            ['performance', 'GSC & Top 30', ChartNoAxesCombined],
+          ].map(([key, name, Icon]) => (
+            <button
+              key={key}
+              aria-current={(page === 'keywords' ? 'audit' : page) === key ? 'page' : undefined}
+              onClick={() => navigate(key)}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
         </nav>
         <div className="utilities row">
+          <button className="icon-btn" title="Lịch sử" aria-label="Lịch sử" onClick={() => open('history')}>
+            <History size={18} />
+          </button>
+          <button
+            className="icon-btn"
+            title="Nhập HTML"
+            aria-label="Nhập HTML"
+            onClick={() => open('upload')}
+          >
+            <FileUp size={18} />
+          </button>
           <button className="guide-btn" aria-label="Hướng dẫn" onClick={() => open('guide')}>
             <CircleHelp size={18} />
             <span>Hướng dẫn</span>
@@ -150,6 +160,7 @@ const dialogTitles = {
 function App() {
   const [page, setPage] = useState('audit')
   const [report, setReport] = useState(example)
+  const [gscRows, setGscRows] = useState([])
   const [url, setUrl] = useState('')
   const [history, setHistory] = useState([])
   const [modal, open] = useState(null)
@@ -164,7 +175,7 @@ function App() {
   }
   function navigate(tab) {
     close()
-    if (tab === 'compare') cancel()
+    if (tab !== 'audit') cancel()
     setPage(tab)
     setError('')
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -222,7 +233,10 @@ function App() {
       <Header page={page} navigate={navigate} open={open} />
       <main className="wrap workspace">
         <Compare history={history} visible={page === 'compare'} showReport={restore} />
-        {page !== 'compare' && (
+        <Research visible={page === 'research'} report={report} />
+        <Performance visible={page === 'performance'} onRows={setGscRows} />
+        <SiteAudit visible={page === 'sitemap'} gsc={gscRows} goPerformance={() => navigate('performance')} />
+        {['audit', 'keywords'].includes(page) && (
           <>
             {page === 'audit' ? (
               <Banner
@@ -343,7 +357,7 @@ function App() {
           )}
         </Dialog>
       )}
-      {page !== 'compare' && <Printable report={report} />}
+      {['audit', 'keywords'].includes(page) && <Printable report={report} />}
     </>
   )
 }
